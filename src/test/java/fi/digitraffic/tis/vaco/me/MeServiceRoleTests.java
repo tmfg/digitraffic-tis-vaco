@@ -97,7 +97,15 @@ class MeServiceRoleTests {
 
     @Test
     void trivoreWithoutIssuerIsDisabled() {
-        assertThat(new Trivore(null).enabled(), equalTo(false));
-        assertThat(new Trivore(" ").enabled(), equalTo(false));
+        assertThat(new Trivore(null, null, null).enabled(), equalTo(false));
+        assertThat(new Trivore(" ", null, null).enabled(), equalTo(false));
+    }
+
+    @Test
+    void trivoreUserLoginNeedsTheUiClientAndTheAdminGroup() {
+        assertThat(new Trivore("https://issuer.example", "client", "group").userLoginEnabled(), equalTo(true));
+        assertThat(new Trivore("https://issuer.example", "client", null).userLoginEnabled(), equalTo(false));
+        assertThat(new Trivore("https://issuer.example", " ", "group").userLoginEnabled(), equalTo(false));
+        assertThat(new Trivore(null, "client", "group").userLoginEnabled(), equalTo(false));
     }
 }

@@ -8,6 +8,7 @@ import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -43,28 +44,43 @@ public final class IssuerRoutingAuthentication {
      * @param entraConverter Existing Entra ID converter, which maps the {@code roles} claim to authorities
      * @param entraDecoder Existing Entra ID decoder, reused as is
      * @param trivore Trivore settings. VACO trusts the Trivore issuer only when it has an issuer URI. The roles of a Trivore
-     *                client come from the VACO client scopes in its token.
+     *                client come from the VACO client scopes in its token. A token whose audience holds the UI client id
+     *                is a user token, and the user needs membership of the admin group.
+     * @param membership Group membership lookup for the user tokens, or null when the Trivore user path is off
      */
     public static AuthenticationManagerResolver<HttpServletRequest> create(String entraIssuer,
                                                                           JwtDecoder entraDecoder,
                                                                           JwtAuthenticationConverter entraConverter,
-                                                                          Trivore trivore) {
-        return create(entraIssuer, entraDecoder, entraConverter, trivore, Clock.systemUTC(), DISCOVERY_TIMEOUT);
+                                                                          Trivore trivore,
+                                                                          TrivoreGroupMembership membership) {
+        return create(entraIssuer, entraDecoder, entraConverter, trivore, membership, Clock.systemUTC(), DISCOVERY_TIMEOUT);
     }
 
     static AuthenticationManagerResolver<HttpServletRequest> create(String entraIssuer,
                                                                     JwtDecoder entraDecoder,
                                                                     JwtAuthenticationConverter entraConverter,
                                                                     Trivore trivore,
+                                                                    TrivoreGroupMembership membership,
                                                                     Clock clock,
                                                                     Duration discoveryTimeout) {
         Map<String, AuthenticationManager> managers = new HashMap<>();
         managers.put(entraIssuer, manager(entraDecoder, entraConverter));
         if (trivore != null && trivore.enabled()) {
+            TrivoreUserTokenValidator userValidator = userValidator(trivore, membership);
             managers.put(trivore.issuerUri(),
-                manager(trivoreDecoder(trivore, clock, discoveryTimeout), trivoreConverter()));
+                manager(trivoreDecoder(trivore, userValidator, clock, discoveryTimeout), trivoreConverter(userValidator)));
         }
         return new JwtIssuerAuthenticationManagerResolver(managers::get);
+    }
+
+    /**
+     * @return the user token validator, or null when the settings or the membership lookup switch the user path off
+     */
+    private static TrivoreUserTokenValidator userValidator(Trivore trivore, TrivoreGroupMembership membership) {
+        if (trivore.userLoginEnabled() && membership != null) {
+            return new TrivoreUserTokenValidator(trivore.uiClientId(), trivore.adminGroupId(), membership);
+        }
+        return null;
     }
 
     private static AuthenticationManager manager(JwtDecoder decoder, JwtAuthenticationConverter converter) {
@@ -76,16 +92,29 @@ public final class IssuerRoutingAuthentication {
     /**
      * Lazy, so that an unreachable Trivore ID does not prevent VACO from starting.
      */
-    private static JwtDecoder trivoreDecoder(Trivore trivore, Clock clock, Duration discoveryTimeout) {
+    private static JwtDecoder trivoreDecoder(Trivore trivore,
+                                             TrivoreUserTokenValidator userValidator,
+                                             Clock clock,
+                                             Duration discoveryTimeout) {
         return new LazyTrivoreDecoder(trivore.issuerUri(), () -> {
             NimbusJwtDecoder decoder = NimbusJwtDecoder.withIssuerLocation(trivore.issuerUri())
                 .restOperations(discoveryRestOperations(discoveryTimeout))
                 .build();
             decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<Jwt>(
                 JwtValidators.createDefaultWithIssuer(trivore.issuerUri()),
-                new TrivoreTokenValidator()));
+                tokenKindValidator(userValidator)));
             return decoder;
         }, clock);
+    }
+
+    /**
+     * Routes by the audience, never by the authorized party, because a user token has no {@code azp} claim.
+     */
+    private static OAuth2TokenValidator<Jwt> tokenKindValidator(TrivoreUserTokenValidator userValidator) {
+        TrivoreTokenValidator clientValidator = new TrivoreTokenValidator();
+        return token -> userValidator != null && userValidator.isUserToken(token)
+            ? userValidator.validate(token)
+            : clientValidator.validate(token);
     }
 
     /**
@@ -99,13 +128,24 @@ public final class IssuerRoutingAuthentication {
         return new RestTemplate(factory);
     }
 
-    private static JwtAuthenticationConverter trivoreConverter() {
-        Function<Jwt, Collection<GrantedAuthority>> authorities = jwt -> TrivoreTokenValidator.vacoRoles(jwt)
+    private static JwtAuthenticationConverter trivoreConverter(TrivoreUserTokenValidator userValidator) {
+        Function<Jwt, Collection<GrantedAuthority>> authorities = jwt -> trivoreRoles(userValidator, jwt)
             .stream()
             .<GrantedAuthority>map(SimpleGrantedAuthority::new)
             .toList();
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(authorities::apply);
         return converter;
+    }
+
+    /**
+     * A user token that passed the validator belongs to a member of the admin group, so it gets the admin roles. The
+     * scope of a user token never gives a role.
+     */
+    private static Collection<String> trivoreRoles(TrivoreUserTokenValidator userValidator, Jwt jwt) {
+        if (userValidator != null && userValidator.isUserToken(jwt)) {
+            return TrivoreUserTokenValidator.ADMIN_ROLES;
+        }
+        return TrivoreTokenValidator.vacoRoles(jwt);
     }
 }

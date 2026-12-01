@@ -7,9 +7,15 @@ import fi.digitraffic.tis.vaco.api.model.Resource;
 import fi.digitraffic.tis.vaco.featureflags.model.FeatureFlag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -37,6 +43,19 @@ class FeatureFlagsControllerIntegrationTests extends SpringBootIntegrationTestBa
         assertThat(
             Streams.map(featureFlags, FeatureFlag::name).toSet(),
             equalTo(Set.of("emails.entryCompleteEmail", "emails.feedStatusEmail", "scheduledTasks.oldDataCleanup", "tasks.prepareDownload.skipDownloadOnStaleETag")));
+    }
+
+    @Test
+    void tokenWithoutOidRecordsSubAsTheActor() throws Exception {
+        String userId = "5f1e2d3c4b5a69788796a5b4";
+        Jwt jwt = new Jwt("ignored", Instant.now(), Instant.now().plus(1, ChronoUnit.DAYS),
+            Map.of("alg", "RS256"), Map.of("sub", userId, "aud", List.of("4825901912012767")));
+        JwtAuthenticationToken token =
+            new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList("vaco.admin", "vaco.apiuser"));
+
+        apiCall(post("/feature-flags/emails.feedStatusEmail/enable").principal(token)).andExpect(status().isOk());
+
+        assertThat(featureFlagsService.findFeatureFlag("emails.feedStatusEmail").get().modifiedBy(), equalTo(userId));
     }
 
     @Test

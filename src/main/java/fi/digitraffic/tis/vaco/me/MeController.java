@@ -35,7 +35,7 @@ public class MeController {
 
         return ResponseEntity.ok(
             new Resource<>(
-                ImmutableMe.of(companies),
+                ImmutableMe.builder().companies(companies).roles(meService.currentRoles()).build(),
                 null,
                 Map.of()));
     }

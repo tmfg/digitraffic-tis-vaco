@@ -4,8 +4,10 @@ import fi.digitraffic.tis.vaco.configuration.Trivore;
 import fi.digitraffic.tis.vaco.configuration.VacoProperties;
 import fi.digitraffic.tis.vaco.security.ApiAccessLogFilter;
 import fi.digitraffic.tis.vaco.security.IssuerRoutingAuthentication;
+import fi.digitraffic.tis.vaco.security.TrivoreGroupMembership;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -52,7 +54,8 @@ public class AadOAuth2LoginSecurityConfig {
                                            @Qualifier("appCorsConfiguration") CorsConfigurationSource corsConfigurationSource,
                                            JwtDecoder entraJwtDecoder,
                                            @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String entraIssuerUri,
-                                           VacoProperties vacoProperties) {
+                                           VacoProperties vacoProperties,
+                                           ObjectProvider<TrivoreGroupMembership> trivoreGroupMembership) {
         // session management is set to stateless as JWT tokens themselves are stateless
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
 
@@ -83,7 +86,8 @@ public class AadOAuth2LoginSecurityConfig {
                     entraIssuerUri,
                     entraJwtDecoder,
                     overridingGrantedAuthoritiesConverter(),
-                    vacoProperties.trivore())));
+                    vacoProperties.trivore(),
+                    trivoreGroupMembership.getIfAvailable())));
 
         // enable CORS
         http.cors(cors -> cors.configurationSource(corsConfigurationSource));

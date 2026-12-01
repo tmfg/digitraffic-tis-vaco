@@ -1,0 +1,145 @@
+package fi.digitraffic.tis.vaco.security;
+
+import com.google.common.base.Ticker;
+import fi.digitraffic.tis.vaco.VacoException;
+import fi.digitraffic.tis.vaco.webhooks.SpringWebClientShim;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpMethod;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+
+@ExtendWith(MockitoExtension.class)
+class TrivoreGroupMembershipTests {
+
+    private static final String SERVER = "https://management.example";
+    private static final String USER = "5f1e2d3c4b5a69788796a5b4";
+    private static final String GROUP = "6af4519f342b56fa1a9512d1";
+    private static final String URL = SERVER + "/api/rest/v1/user/" + USER + "/groupmembership";
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final AtomicLong nanos = new AtomicLong();
+
+    @Mock
+    private SpringWebClientShim webClient;
+
+    private TrivoreGroupMembership membership;
+
+    @BeforeEach
+    void setUp() {
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                return nanos.get();
+            }
+        };
+        membership = new TrivoreGroupMembership(webClient, SERVER, "client", "secret", ticker);
+    }
+
+    private void answer(String json) {
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
+            .willReturn(Optional.of(read(json)));
+    }
+
+    private JsonNode read(String json) {
+        return objectMapper.readTree(json);
+    }
+
+    @Test
+    void sendsTheRequestWithBasicAuthentication() {
+        answer("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":true}]}");
+
+        membership.isMember(USER, GROUP);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> headers = ArgumentCaptor.forClass(Map.class);
+        verify(webClient).executeRequest(eq(HttpMethod.GET), eq(URL), headers.capture());
+        String expected = "Basic " + Base64.getEncoder().encodeToString("client:secret".getBytes(StandardCharsets.UTF_8));
+        assertThat(headers.getValue().get("Authorization"), equalTo(expected));
+    }
+
+    @Test
+    void memberTrueIsAMember() {
+        answer("{\"resources\":[{\"id\":\"other\",\"member\":true},{\"id\":\"" + GROUP + "\",\"member\":true}]}");
+
+        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+    }
+
+    @Test
+    void aListAnswerIsRead() {
+        answer("[{\"id\":\"" + GROUP + "\",\"member\":true}]");
+
+        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+    }
+
+    @Test
+    void memberFalseIsNotAMember() {
+        answer("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":false}]}");
+
+        assertThat(membership.isMember(USER, GROUP), equalTo(false));
+    }
+
+    @Test
+    void absentGroupIsNotAMember() {
+        answer("{\"resources\":[{\"id\":\"other\",\"member\":true}]}");
+
+        assertThat(membership.isMember(USER, GROUP), equalTo(false));
+    }
+
+    @Test
+    void bothAnswersAreCachedForFiveMinutes() {
+        answer("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":true}]}");
+
+        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+        assertThat(membership.isMember(USER, "other-group"), equalTo(false));
+        assertThat(membership.isMember(USER, "other-group"), equalTo(false));
+        // one request for each pair, because the answer lists the groups of the user and the pair is the cache key
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+
+        nanos.addAndGet(Duration.ofMinutes(5).plusSeconds(1).toNanos());
+        membership.isMember(USER, GROUP);
+        verify(webClient, times(3)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+        verifyNoMoreInteractions(webClient);
+    }
+
+    @Test
+    void aFailureThrowsAndIsNotCached() {
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
+            .willReturn(Optional.empty())
+            .willReturn(Optional.of(read("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":true}]}")));
+
+        assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
+        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+    }
+
+    @Test
+    void aTransportErrorThrows() {
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
+            .willThrow(new IllegalStateException("HTTP 500"));
+
+        assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
+    }
+}

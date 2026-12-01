@@ -46,10 +46,18 @@ public class FeatureFlagsController {
                                                                    @PathVariable("action") String action,
                                                                    JwtAuthenticationToken token) {
         return featureFlagsService.findFeatureFlag(name).map(flag -> switch (action) {
-                case "enable" -> ok(resource(featureFlagsService.setFeatureFlag(flag, true, safeGet(token, "oid").orElse(null))));
-                case "disable" -> ok(resource(featureFlagsService.setFeatureFlag(flag, false, safeGet(token, "oid").orElse(null))));
+                case "enable" -> ok(resource(featureFlagsService.setFeatureFlag(flag, true, actor(token))));
+                case "disable" -> ok(resource(featureFlagsService.setFeatureFlag(flag, false, actor(token))));
                 default -> badRequest().body(resource(flag, "Unknown action '" + action + "'"));
             })
             .orElseGet(() -> badRequest().body(resource(null, "Unknown feature flag '" + name + "'")));
+    }
+
+    /**
+     * An Entra ID token names the actor in {@code oid}. A Trivore ID user token has no {@code oid}, so the actor is
+     * its {@code sub}.
+     */
+    private static String actor(JwtAuthenticationToken token) {
+        return safeGet(token, "oid").or(() -> safeGet(token, "sub")).orElse(null);
     }
 }

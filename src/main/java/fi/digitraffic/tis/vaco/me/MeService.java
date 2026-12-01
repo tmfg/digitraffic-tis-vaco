@@ -10,6 +10,7 @@ import fi.digitraffic.tis.vaco.queuehandler.model.Entry;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 @Service
 public class MeService {
@@ -134,6 +137,20 @@ public class MeService {
 
     public boolean isApiUser() {
         return hasRole("vaco.apiuser");
+    }
+
+    /**
+     * @return the authorities of the current token, which VACO uses as roles, in alphabetical order. Spring Security
+     *         factor authorities are left out. Empty without a token.
+     */
+    public Set<String> currentRoles() {
+        return currentToken()
+            .map(t -> t.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(a -> !a.startsWith("FACTOR_"))
+                .collect(Collectors.toCollection(TreeSet::new)))
+            .<Set<String>>map(roles -> roles)
+            .orElse(Set.of());
     }
 
     private boolean hasRole(String role) {

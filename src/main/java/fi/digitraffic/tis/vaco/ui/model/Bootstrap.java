@@ -22,4 +22,22 @@ public interface Bootstrap {
 
     @Value.Parameter
     String buildInfo();
+
+    /**
+     * Login provider of the UI, {@code entra} or {@code trivore}.
+     */
+    @Value.Parameter
+    String authProvider();
+
+    /**
+     * Issuer of the Trivore ID tokens, empty when VACO trusts no Trivore ID issuer.
+     */
+    @Value.Parameter
+    String trivoreAuthority();
+
+    /**
+     * Trivore ID client id of the UI, empty when the Trivore ID user login is off.
+     */
+    @Value.Parameter
+    String trivoreClientId();
 }

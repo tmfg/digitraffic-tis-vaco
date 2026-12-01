@@ -2,6 +2,8 @@ package fi.digitraffic.tis.vaco;
 
 import fi.digitraffic.tis.SpringBootIntegrationTestBase;
 import fi.digitraffic.tis.vaco.configuration.VacoProperties;
+import fi.digitraffic.tis.vaco.security.TrivoreGroupMembership;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +48,8 @@ class PublicEndpointSecurityTests extends SpringBootIntegrationTestBase {
                                             JwtDecoder jwtDecoder,
                                             VacoProperties vacoProperties) throws Exception {
             AadOAuth2LoginSecurityConfig config = new AadOAuth2LoginSecurityConfig();
-            return config.filterChain(http, config.corsConfigurationSource(vacoProperties), jwtDecoder, TEST_ENTRA_ISSUER_URI, vacoProperties);
+            return config.filterChain(http, config.corsConfigurationSource(vacoProperties), jwtDecoder, TEST_ENTRA_ISSUER_URI,
+                vacoProperties, new StaticListableBeanFactory().getBeanProvider(TrivoreGroupMembership.class));
         }
     }
 
