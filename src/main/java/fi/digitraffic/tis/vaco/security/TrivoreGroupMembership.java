@@ -88,9 +88,10 @@ public class TrivoreGroupMembership {
                 serverUri + "/api/rest/v1/user/" + key.userId() + "/groupmembership",
                 Map.of("Authorization", authorization, "Content-Type", "application/json"))
             .orElseThrow(() -> new VacoException("Management API returned no group membership"));
-        // the Management API answers a list of groups, or an object that holds the list in "resources"
-        JsonNode groups = memberships.isArray() ? memberships : memberships.path("resources");
-        for (JsonNode membership : groups) {
+        if (!memberships.isArray()) {
+            throw new VacoException("Management API did not return a list of group memberships");
+        }
+        for (JsonNode membership : memberships) {
             if (key.groupId().equals(membership.path("id").asString())
                 && membership.path("member").asBoolean(false)) {
                 return true;

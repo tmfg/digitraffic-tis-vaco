@@ -66,9 +66,19 @@ class TrivoreGroupMembershipTests {
         return objectMapper.readTree(json);
     }
 
+    /** One item as Trivore ID sends it. */
+    private static String item(String id, boolean member) {
+        return "{\"id\":\"" + id + "\",\"name\":\"Group " + id + "\",\"description\":\"A group\","
+            + "\"member\":" + member + ",\"customFields\":{},\"additionalProperties\":{}}";
+    }
+
+    private static String list(String... items) {
+        return "[" + String.join(",", items) + "]";
+    }
+
     @Test
     void sendsTheRequestWithBasicAuthentication() {
-        answer("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":true}]}");
+        answer(list(item(GROUP, true)));
 
         membership.isMember(USER, GROUP);
 
@@ -81,35 +91,37 @@ class TrivoreGroupMembershipTests {
 
     @Test
     void memberTrueIsAMember() {
-        answer("{\"resources\":[{\"id\":\"other\",\"member\":true},{\"id\":\"" + GROUP + "\",\"member\":true}]}");
+        answer(list(item("other", true), item(GROUP, true)));
 
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
     }
 
     @Test
-    void aListAnswerIsRead() {
-        answer("[{\"id\":\"" + GROUP + "\",\"member\":true}]");
+    void anAnswerThatIsNotAListThrowsAndIsNotCached() {
+        answer("{\"resources\":[" + item(GROUP, true) + "]}");
 
-        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+        assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
+        assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
     }
 
     @Test
     void memberFalseIsNotAMember() {
-        answer("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":false}]}");
+        answer(list(item(GROUP, false)));
 
         assertThat(membership.isMember(USER, GROUP), equalTo(false));
     }
 
     @Test
     void absentGroupIsNotAMember() {
-        answer("{\"resources\":[{\"id\":\"other\",\"member\":true}]}");
+        answer(list(item("other", true)));
 
         assertThat(membership.isMember(USER, GROUP), equalTo(false));
     }
 
     @Test
     void bothAnswersAreCachedForFiveMinutes() {
-        answer("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":true}]}");
+        answer(list(item(GROUP, true)));
 
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
@@ -128,7 +140,7 @@ class TrivoreGroupMembershipTests {
     void aFailureThrowsAndIsNotCached() {
         given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
             .willReturn(Optional.empty())
-            .willReturn(Optional.of(read("{\"resources\":[{\"id\":\"" + GROUP + "\",\"member\":true}]}")));
+            .willReturn(Optional.of(read(list(item(GROUP, true)))));
 
         assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
