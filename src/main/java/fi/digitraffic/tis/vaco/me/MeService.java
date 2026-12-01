@@ -140,8 +140,8 @@ public class MeService {
     }
 
     /**
-     * @return the authorities of the current token, which VACO uses as roles, in alphabetical order. Spring Security
-     *         factor authorities are left out. Empty without a token.
+     * @return the authorities of the current token, which VACO uses as roles, in alphabetical order. VACO excludes
+     *         Spring Security factor authorities. Empty without a token.
      */
     public Set<String> currentRoles() {
         return currentToken()

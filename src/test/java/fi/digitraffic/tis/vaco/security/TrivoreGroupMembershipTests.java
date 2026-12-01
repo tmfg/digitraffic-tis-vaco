@@ -10,6 +10,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -23,6 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -58,7 +61,7 @@ class TrivoreGroupMembershipTests {
     }
 
     private void answer(String json) {
-        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class)))
             .willReturn(Optional.of(read(json)));
     }
 
@@ -84,7 +87,7 @@ class TrivoreGroupMembershipTests {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, String>> headers = ArgumentCaptor.forClass(Map.class);
-        verify(webClient).executeRequest(eq(HttpMethod.GET), eq(URL), headers.capture());
+        verify(webClient).executeRequest(eq(HttpMethod.GET), eq(URL), headers.capture(), any(Duration.class));
         String expected = "Basic " + Base64.getEncoder().encodeToString("client:secret".getBytes(StandardCharsets.UTF_8));
         assertThat(headers.getValue().get("Authorization"), equalTo(expected));
     }
@@ -102,7 +105,7 @@ class TrivoreGroupMembershipTests {
 
         assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
         assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
-        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
     }
 
     @Test
@@ -128,30 +131,43 @@ class TrivoreGroupMembershipTests {
         assertThat(membership.isMember(USER, "other-group"), equalTo(false));
         assertThat(membership.isMember(USER, "other-group"), equalTo(false));
         // one request for each pair, because the answer lists the groups of the user and the pair is the cache key
-        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
 
         nanos.addAndGet(Duration.ofMinutes(5).plusSeconds(1).toNanos());
         membership.isMember(USER, GROUP);
-        verify(webClient, times(3)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+        verify(webClient, times(3)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
         verifyNoMoreInteractions(webClient);
     }
 
     @Test
     void aFailureThrowsAndIsNotCached() {
-        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class)))
             .willReturn(Optional.empty())
             .willReturn(Optional.of(read(list(item(GROUP, true)))));
 
         assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
-        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
     }
 
     @Test
     void aTransportErrorThrows() {
-        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class)))
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class)))
             .willThrow(new IllegalStateException("HTTP 500"));
 
         assertThrows(VacoException.class, () -> membership.isMember(USER, GROUP));
+    }
+
+    @Test
+    void aRequestThatNeverAnswersFailsWithinTheTimeout() {
+        WebClient silent = WebClient.builder()
+            .exchangeFunction(request -> Mono.never())
+            .build();
+        TrivoreGroupMembership slow = new TrivoreGroupMembership(
+            new SpringWebClientShim(silent), SERVER, "client", "secret", Ticker.systemTicker(),
+            Duration.ofMillis(200));
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5),
+            () -> assertThrows(VacoException.class, () -> slow.isMember(USER, GROUP)));
     }
 }
