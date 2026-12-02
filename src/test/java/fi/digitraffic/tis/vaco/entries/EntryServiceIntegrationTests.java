@@ -8,9 +8,12 @@ import fi.digitraffic.tis.SpringBootIntegrationTestBase;
 import fi.digitraffic.tis.utilities.Streams;
 import fi.digitraffic.tis.vaco.TestObjects;
 import fi.digitraffic.tis.vaco.company.service.CompanyHierarchyService;
+import fi.digitraffic.tis.vaco.db.mapper.RecordMapper;
 import fi.digitraffic.tis.vaco.db.model.CompanyRecord;
+import fi.digitraffic.tis.vaco.db.model.EntryRecord;
 import fi.digitraffic.tis.vaco.db.model.RulesetRecord;
 import fi.digitraffic.tis.vaco.db.repositories.CompanyRepository;
+import fi.digitraffic.tis.vaco.db.repositories.EntryRepository;
 import fi.digitraffic.tis.vaco.db.repositories.RulesetRepository;
 import fi.digitraffic.tis.vaco.entries.model.Status;
 import fi.digitraffic.tis.vaco.process.TaskService;
@@ -47,6 +50,12 @@ class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
 
     @Autowired
     private EntryService entryService;
+
+    @Autowired
+    private EntryRepository entryRepository;
+
+    @Autowired
+    private RecordMapper recordMapper;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -101,15 +110,16 @@ class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
 
     @Test
     void completeWithFinalStatusStoresStatusAndCompletionTimeTogether() {
-        Entry created = entryService.create(entry).get();
+        EntryRecord record = entryRepository.create(entry, Optional.empty(), Optional.empty()).orElseThrow();
+        Entry created = recordMapper.toEntryBuilder(record, Optional.empty(), Optional.empty()).build();
         entryService.markStarted(created);
-        Entry started = entryService.findEntry(created.publicId()).get();
+        Entry started = entryService.findEntry(created.publicId()).orElseThrow();
         assertThat(started.status(), equalTo(Status.PROCESSING));
         assertThat(started.completed(), nullValue());
 
         entryService.completeWithFinalStatus(created);
 
-        Entry result = entryService.findEntry(created.publicId()).get();
+        Entry result = entryService.findEntry(created.publicId()).orElseThrow();
         assertAll(
             () -> assertThat(result.completed(), notNullValue()),
             () -> assertThat(result.updated().isAfter(started.updated()), equalTo(true)),

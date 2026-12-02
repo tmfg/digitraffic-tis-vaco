@@ -82,7 +82,7 @@ public class EntryService {
 
     /**
      * Resolve entry's final status from the tasks, then store the status and the completion time in one write.
-     * Call this only when entry processing is done.
+     * Call this only after VACO completes entry processing.
      *
      * @param entry Entry to complete
      */
