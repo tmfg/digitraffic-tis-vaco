@@ -12,6 +12,7 @@ import fi.digitraffic.tis.vaco.db.model.CompanyRecord;
 import fi.digitraffic.tis.vaco.db.model.RulesetRecord;
 import fi.digitraffic.tis.vaco.db.repositories.CompanyRepository;
 import fi.digitraffic.tis.vaco.db.repositories.RulesetRepository;
+import fi.digitraffic.tis.vaco.entries.model.Status;
 import fi.digitraffic.tis.vaco.process.TaskService;
 import fi.digitraffic.tis.vaco.process.model.ImmutableTask;
 import fi.digitraffic.tis.vaco.process.model.Task;
@@ -38,6 +39,8 @@ import java.util.Optional;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
@@ -93,6 +96,25 @@ class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
             () -> assertThat(result.businessId(), equalTo(Constants.FINTRAFFIC_BUSINESS_ID)),
             () -> assertThat(Streams.collect(result.validations(), ValidationInput::name), equalTo(List.of(validation.name()))),
             () -> assertThat(Streams.collect(result.conversions(), ConversionInput::name), equalTo(List.of(conversion.name())))
+        );
+    }
+
+    @Test
+    void completeWithFinalStatusStoresStatusAndCompletionTimeTogether() {
+        Entry created = entryService.create(entry).get();
+        entryService.markStarted(created);
+        Entry started = entryService.findEntry(created.publicId()).get();
+        assertThat(started.status(), equalTo(Status.PROCESSING));
+        assertThat(started.completed(), nullValue());
+
+        entryService.completeWithFinalStatus(created);
+
+        Entry result = entryService.findEntry(created.publicId()).get();
+        assertAll(
+            () -> assertThat(result.completed(), notNullValue()),
+            () -> assertThat(result.updated().isAfter(started.updated()), equalTo(true)),
+            // an entry without tasks resolves as cancelled
+            () -> assertThat(result.status(), equalTo(Status.CANCELLED))
         );
     }
 

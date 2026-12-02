@@ -58,9 +58,8 @@ class EntryServiceTests {
 
     private ImmutableEntry entry;
 
-    // InOrder enables reusing simple verifications in order
+    // InOrder over the repository and the caching mock, so a write is verified before the invalidations
     private InOrder inOrderRepository;
-    private InOrder inOrderCaching;
     private RecordMapper recordMapper;
     private EntryRecord entryRecord;
 
@@ -78,8 +77,7 @@ class EntryServiceTests {
             credentialsRepository);
         entry = ImmutableEntry.copyOf(TestObjects.anEntry().build());
         entryRecord = ImmutableEntryRecord.of(100000L, entry.publicId(), entry.name(), entry.format(), entry.url(), entry.businessId());
-        inOrderRepository = Mockito.inOrder(entryRepository);
-        inOrderCaching = Mockito.inOrder(cachingService);
+        inOrderRepository = Mockito.inOrder(entryRepository, cachingService);
     }
 
     @AfterEach
@@ -142,12 +140,14 @@ class EntryServiceTests {
 
     private void thenEntryIsMarkedAs(Status status) {
         BDDMockito.given(entryRepository.findByPublicId(entry.publicId())).willReturn(Optional.of(entryRecord));
-        entryService.updateStatus(entry);
+        entryService.completeWithFinalStatus(entry);
         inOrderRepository.verify(entryRepository).findByPublicId(entry.publicId());
-        inOrderRepository.verify(entryRepository).markStatus(entry, status);
+        inOrderRepository.verify(entryRepository).completeEntryProcessing(entry, status);
     }
 
     private void thenCacheIsInvalidated() {
-        inOrderCaching.verify(cachingService).invalidateEntry(entry.publicId());
+        // one InOrder over both mocks, so the test fails when an invalidation runs before the write
+        inOrderRepository.verify(cachingService).invalidateEntry(entry.publicId());
+        inOrderRepository.verify(cachingService).invalidateEntrySummaries(entry.businessId());
     }
 }
