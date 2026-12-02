@@ -32,6 +32,7 @@ import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
@@ -98,9 +99,9 @@ class DelegationJobQueueSqsListenerTests extends SpringBootIntegrationTestBase {
 
     @Test
     void completesEntryWithFinalStatusInOneCallBeforeNotifying() {
-        EntryService entryServiceMock = Mockito.mock(EntryService.class);
-        TaskService taskServiceMock = Mockito.mock(TaskService.class);
-        NotificationsService notificationsServiceMock = Mockito.mock(NotificationsService.class);
+        EntryService entryServiceMock = mock(EntryService.class);
+        TaskService taskServiceMock = mock(TaskService.class);
+        NotificationsService notificationsServiceMock = mock(NotificationsService.class);
         BDDMockito.given(taskServiceMock.findTasksToExecute(entry)).willReturn(List.of());
         BDDMockito.given(taskServiceMock.areAllTasksCompleted(entry)).willReturn(true);
         DelegationJobQueueSqsListener mockedListener = new DelegationJobQueueSqsListener(

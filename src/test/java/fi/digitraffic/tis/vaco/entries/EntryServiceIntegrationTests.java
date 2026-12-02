@@ -110,8 +110,8 @@ class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
 
     @Test
     void completeWithFinalStatusStoresStatusAndCompletionTimeTogether() {
-        EntryRecord record = entryRepository.create(entry, Optional.empty(), Optional.empty()).orElseThrow();
-        Entry created = recordMapper.toEntryBuilder(record, Optional.empty(), Optional.empty()).build();
+        EntryRecord entryRecord = entryRepository.create(entry, Optional.empty(), Optional.empty()).orElseThrow();
+        Entry created = recordMapper.toEntryBuilder(entryRecord, Optional.empty(), Optional.empty()).build();
         entryService.markStarted(created);
         Entry started = entryService.findEntry(created.publicId()).orElseThrow();
         assertThat(started.status(), equalTo(Status.PROCESSING));
