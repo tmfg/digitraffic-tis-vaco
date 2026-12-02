@@ -101,8 +101,7 @@ public class DelegationJobQueueSqsListener extends SqsListenerBase<ImmutableDele
         } else {
             if (taskService.areAllTasksCompleted(entry)) {
                 logger.debug("Job for entry {} complete!", entry.publicId());
-                entryService.markComplete(entry);
-                entryService.updateStatus(entry);
+                entryService.completeWithFinalStatus(entry);
                 notificationsService.notifyEntryComplete(entry);
             } else {
                 logger.info("Entry {} still has tasks running, will wait for completion", entry.publicId());
