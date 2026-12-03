@@ -41,6 +41,8 @@ class TrivoreGroupMembershipTests {
     private static final String USER = "5f1e2d3c4b5a69788796a5b4";
     private static final String GROUP = "6af4519f342b56fa1a9512d1";
     private static final String URL = SERVER + "/api/rest/v1/user/" + USER + "/groupmembership";
+    private static final String FINTRAFFIC_BUSINESS_ID = "2942108-7";
+    private static final String FINTRAFFIC_CUSTOM_FIELDS = "{\"businessId\":\"" + FINTRAFFIC_BUSINESS_ID + "\"}";
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final AtomicLong nanos = new AtomicLong();
@@ -148,14 +150,14 @@ class TrivoreGroupMembershipTests {
     @Test
     void businessIdsAreTheBusinessIdsOfTheMemberGroups() {
         answer(list(
-            itemWithCustomFields("a", true, "{\"businessId\":\"2942108-7\"}"),
+            itemWithCustomFields("a", true, FINTRAFFIC_CUSTOM_FIELDS),
             itemWithCustomFields("b", true, "{\"businessId\":\"2905040-7\"}"),
             itemWithCustomFields("c", false, "{\"businessId\":\"1111111-1\"}"),
             "{\"id\":\"d\",\"member\":true}",
             itemWithCustomFields("e", true, "{}"),
             itemWithCustomFields("f", true, "{\"businessId\":\"  \"}")));
 
-        assertThat(membership.businessIds(USER), equalTo(List.of("2942108-7", "2905040-7")));
+        assertThat(membership.businessIds(USER), equalTo(List.of(FINTRAFFIC_BUSINESS_ID, "2905040-7")));
     }
 
     @Test
@@ -167,11 +169,11 @@ class TrivoreGroupMembershipTests {
 
     @Test
     void isMemberAndBusinessIdsShareOneRequest() {
-        answer(list(itemWithCustomFields(GROUP, true, "{\"businessId\":\"2942108-7\"}")));
+        answer(list(itemWithCustomFields(GROUP, true, FINTRAFFIC_CUSTOM_FIELDS)));
 
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
         assertThat(membership.isMember(USER, "other-group"), equalTo(false));
-        assertThat(membership.businessIds(USER), equalTo(List.of("2942108-7")));
+        assertThat(membership.businessIds(USER), equalTo(List.of(FINTRAFFIC_BUSINESS_ID)));
         verify(webClient, times(1)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
     }
 
@@ -179,10 +181,10 @@ class TrivoreGroupMembershipTests {
     void businessIdsThrowsOnAFailedRequestAndAsksAgain() {
         given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class)))
             .willReturn(Optional.empty())
-            .willReturn(Optional.of(read(list(itemWithCustomFields(GROUP, true, "{\"businessId\":\"2942108-7\"}")))));
+            .willReturn(Optional.of(read(list(itemWithCustomFields(GROUP, true, FINTRAFFIC_CUSTOM_FIELDS)))));
 
         assertThrows(VacoException.class, () -> membership.businessIds(USER));
-        assertThat(membership.businessIds(USER), equalTo(List.of("2942108-7")));
+        assertThat(membership.businessIds(USER), equalTo(List.of(FINTRAFFIC_BUSINESS_ID)));
         verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
     }
 

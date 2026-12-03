@@ -85,7 +85,8 @@ class MeServiceTrivoreCompaniesTests {
     }
 
     private static void authenticate(Map<String, Object> claims) {
-        Jwt jwt = new Jwt("token", Instant.now(), Instant.now().plus(1, ChronoUnit.HOURS),
+        Instant issuedAt = Instant.parse("2026-12-03T08:00:00Z");
+        Jwt jwt = new Jwt("token", issuedAt, issuedAt.plus(1, ChronoUnit.HOURS),
             Map.of("alg", "RS256"), claims);
         SecurityContextHolder.getContext().setAuthentication(
             new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList("vaco.admin", "vaco.apiuser")));
