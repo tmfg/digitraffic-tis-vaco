@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -130,13 +131,59 @@ class TrivoreGroupMembershipTests {
         assertThat(membership.isMember(USER, GROUP), equalTo(true));
         assertThat(membership.isMember(USER, "other-group"), equalTo(false));
         assertThat(membership.isMember(USER, "other-group"), equalTo(false));
-        // one request for each pair, because the answer lists the groups of the user and the pair is the cache key
-        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
+        // one request for the user, because the answer lists every group of the user and the user is the cache key
+        verify(webClient, times(1)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
 
         nanos.addAndGet(Duration.ofMinutes(5).plusSeconds(1).toNanos());
         membership.isMember(USER, GROUP);
-        verify(webClient, times(3)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
         verifyNoMoreInteractions(webClient);
+    }
+
+    private static String itemWithCustomFields(String id, boolean member, String customFields) {
+        return "{\"id\":\"" + id + "\",\"name\":\"Group " + id + "\",\"member\":" + member
+            + ",\"customFields\":" + customFields + "}";
+    }
+
+    @Test
+    void businessIdsAreTheBusinessIdsOfTheMemberGroups() {
+        answer(list(
+            itemWithCustomFields("a", true, "{\"businessId\":\"2942108-7\"}"),
+            itemWithCustomFields("b", true, "{\"businessId\":\"2905040-7\"}"),
+            itemWithCustomFields("c", false, "{\"businessId\":\"1111111-1\"}"),
+            "{\"id\":\"d\",\"member\":true}",
+            itemWithCustomFields("e", true, "{}"),
+            itemWithCustomFields("f", true, "{\"businessId\":\"  \"}")));
+
+        assertThat(membership.businessIds(USER), equalTo(List.of("2942108-7", "2905040-7")));
+    }
+
+    @Test
+    void businessIdsIsEmptyWithoutGroups() {
+        answer(list());
+
+        assertThat(membership.businessIds(USER), equalTo(List.of()));
+    }
+
+    @Test
+    void isMemberAndBusinessIdsShareOneRequest() {
+        answer(list(itemWithCustomFields(GROUP, true, "{\"businessId\":\"2942108-7\"}")));
+
+        assertThat(membership.isMember(USER, GROUP), equalTo(true));
+        assertThat(membership.isMember(USER, "other-group"), equalTo(false));
+        assertThat(membership.businessIds(USER), equalTo(List.of("2942108-7")));
+        verify(webClient, times(1)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
+    }
+
+    @Test
+    void businessIdsThrowsOnAFailedRequestAndAsksAgain() {
+        given(webClient.executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class)))
+            .willReturn(Optional.empty())
+            .willReturn(Optional.of(read(list(itemWithCustomFields(GROUP, true, "{\"businessId\":\"2942108-7\"}")))));
+
+        assertThrows(VacoException.class, () -> membership.businessIds(USER));
+        assertThat(membership.businessIds(USER), equalTo(List.of("2942108-7")));
+        verify(webClient, times(2)).executeRequest(eq(HttpMethod.GET), eq(URL), any(Map.class), any(Duration.class));
     }
 
     @Test

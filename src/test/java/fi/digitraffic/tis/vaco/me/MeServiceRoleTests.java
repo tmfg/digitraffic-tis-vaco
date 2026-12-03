@@ -3,9 +3,11 @@ package fi.digitraffic.tis.vaco.me;
 import fi.digitraffic.tis.vaco.company.service.CompanyHierarchyService;
 import fi.digitraffic.tis.vaco.configuration.Trivore;
 import fi.digitraffic.tis.vaco.fintrafficid.FintrafficIdService;
+import fi.digitraffic.tis.vaco.security.TrivoreGroupMembership;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -24,7 +26,9 @@ class MeServiceRoleTests {
 
     private final MeService meService = new MeService(
         Mockito.mock(CompanyHierarchyService.class),
-        Mockito.mock(FintrafficIdService.class));
+        Mockito.mock(FintrafficIdService.class),
+        new StaticListableBeanFactory().getBeanProvider(TrivoreGroupMembership.class),
+        "");
 
     @AfterEach
     void clearContext() {

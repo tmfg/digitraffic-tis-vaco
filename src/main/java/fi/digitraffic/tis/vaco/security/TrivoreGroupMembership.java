@@ -15,12 +15,15 @@ import tools.jackson.databind.JsonNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Asks the Trivore ID Management API whether a user is a member of a group. The answer includes membership through a
- * subgroup. The service keeps each answer for five minutes, both member and not member.
+ * Asks the Trivore ID Management API for the groups of a user. The answer includes membership through a subgroup. The
+ * service keeps the group list of each user for five minutes. One request serves {@link #isMember} and
+ * {@link #businessIds}.
  * <p>
  * It keeps no failure. A failed request throws, and the next call asks again. A request that does not finish in five
  * seconds fails in the same way.
@@ -40,7 +43,7 @@ public class TrivoreGroupMembership {
     private final String serverUri;
     private final String authorization;
     private final Duration requestTimeout;
-    private final LoadingCache<Key, Boolean> cache;
+    private final LoadingCache<String, List<Group>> cache;
 
     @Autowired
     public TrivoreGroupMembership(SpringWebClientShim webClient,
@@ -75,8 +78,8 @@ public class TrivoreGroupMembership {
             .ticker(ticker)
             .build(new CacheLoader<>() {
                 @Override
-                public Boolean load(Key key) {
-                    return fetch(key);
+                public List<Group> load(String userId) {
+                    return fetch(userId);
                 }
             });
     }
@@ -88,31 +91,50 @@ public class TrivoreGroupMembership {
      * @throws VacoException when the Management API request fails
      */
     public boolean isMember(String userId, String groupId) {
+        return groups(userId).stream().anyMatch(g -> g.member() && groupId.equals(g.id()));
+    }
+
+    /**
+     * @param userId Trivore ID user id, the {@code sub} claim of a user token
+     * @return the non-blank {@code customFields.businessId} of each group with {@code member=true}, in the order of
+     *         the Management API answer
+     * @throws VacoException when the Management API request fails
+     */
+    public List<String> businessIds(String userId) {
+        return groups(userId).stream()
+            .filter(Group::member)
+            .map(Group::businessId)
+            .filter(businessId -> !businessId.isBlank())
+            .toList();
+    }
+
+    private List<Group> groups(String userId) {
         try {
-            return cache.getUnchecked(new Key(userId, groupId));
+            return cache.getUnchecked(userId);
         } catch (RuntimeException e) {
             throw new VacoException("Failed to read the group membership of user " + userId, e);
         }
     }
 
-    private Boolean fetch(Key key) {
+    private List<Group> fetch(String userId) {
         JsonNode memberships = webClient.executeRequest(
                 HttpMethod.GET,
-                serverUri + "/api/rest/v1/user/" + key.userId() + "/groupmembership",
+                serverUri + "/api/rest/v1/user/" + userId + "/groupmembership",
                 Map.of("Authorization", authorization, "Content-Type", "application/json"),
                 requestTimeout)
             .orElseThrow(() -> new VacoException("Management API returned no group membership"));
         if (!memberships.isArray()) {
             throw new VacoException("Management API did not return a list of group memberships");
         }
+        List<Group> groups = new ArrayList<>();
         for (JsonNode membership : memberships) {
-            if (key.groupId().equals(membership.path("id").asString())
-                && membership.path("member").asBoolean(false)) {
-                return true;
-            }
+            groups.add(new Group(
+                membership.path("id").asString(),
+                membership.path("member").asBoolean(false),
+                membership.path("customFields").path("businessId").asString("")));
         }
-        return false;
+        return List.copyOf(groups);
     }
 
-    private record Key(String userId, String groupId) {}
+    private record Group(String id, boolean member, String businessId) {}
 }

@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MeControllerTests extends SpringBootIntegrationTestBase {
 
     @Test
-    void trivoreUserGetsRolesAndNoCompanies() throws Exception {
+    void trivoreUserWithoutGroupLookupGetsRolesAndNoCompanies() throws Exception {
         Jwt jwt = new Jwt("ignored", Instant.now(), Instant.now().plus(1, ChronoUnit.DAYS),
             Map.of("alg", "RS256"), Map.of("sub", "5f1e2d3c4b5a69788796a5b4", "aud", List.of("4825901912012767")));
         SecurityContextHolder.getContext().setAuthentication(
