@@ -51,7 +51,7 @@ class FeatureFlagsControllerIntegrationTests extends SpringBootIntegrationTestBa
         Jwt jwt = new Jwt("ignored", Instant.now(), Instant.now().plus(1, ChronoUnit.DAYS),
             Map.of("alg", "RS256"), Map.of("sub", userId, "aud", List.of("4825901912012767")));
         JwtAuthenticationToken token =
-            new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList("vaco.admin", "vaco.apiuser"));
+            new JwtAuthenticationToken(jwt, AuthorityUtils.createAuthorityList("vaco.admin"));
 
         apiCall(post("/feature-flags/emails.feedStatusEmail/enable").principal(token)).andExpect(status().isOk());
 

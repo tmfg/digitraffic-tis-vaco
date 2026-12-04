@@ -19,6 +19,8 @@ import fi.digitraffic.tis.vaco.TestObjects;
 import fi.digitraffic.tis.vaco.VacoException;
 import fi.digitraffic.tis.vaco.configuration.Trivore;
 import fi.digitraffic.tis.vaco.configuration.VacoProperties;
+import fi.digitraffic.tis.vaco.featureflags.FeatureFlagsController;
+import fi.digitraffic.tis.vaco.featureflags.FeatureFlagsService;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -184,6 +186,11 @@ class IssuerRoutingAuthenticationTests {
         @Bean
         Endpoints endpoints() {
             return new Endpoints();
+        }
+
+        @Bean
+        FeatureFlagsController featureFlagsController() {
+            return new FeatureFlagsController(mock(FeatureFlagsService.class));
         }
     }
 
@@ -615,16 +622,35 @@ class IssuerRoutingAuthenticationTests {
     }
 
     @Test
-    void trivoreAdminUserTokenGetsAdminAndApiUserRoles() throws Exception {
+    void trivoreAdminUserTokenGetsOnlyTheAdminRole() throws Exception {
         when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(true);
         String token = userToken();
         mockMvc.perform(post("/ui/admin/companies").header("Authorization", bearer(token)))
             .andExpect(status().isOk());
         mockMvc.perform(get("/v1/queue/abc").header("Authorization", bearer(token)))
-            .andExpect(status().isOk());
+            .andExpect(status().isForbidden());
         mockMvc.perform(get(DATA_DELIVERY_PATH).header("Authorization", bearer(token)))
             .andExpect(content().string("admin"));
-        assertThat(authoritiesOf(token), equalTo(List.of("vaco.admin", "vaco.apiuser")));
+        assertThat(authoritiesOf(token), equalTo(List.of("vaco.admin")));
+    }
+
+    @Test
+    void trivoreAdminUserTokenReachesFeatureFlags() throws Exception {
+        when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(true);
+        mockMvc.perform(get("/feature-flags").header("Authorization", bearer(userToken())))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void apiUserOnlyClientTokenGetsForbiddenOnFeatureFlags() throws Exception {
+        mockMvc.perform(get("/feature-flags").header("Authorization", bearer(trivoreToken(OTHER_CLIENT, APIUSER_SCOPES))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void apiUserAndAdminClientTokenReachesFeatureFlags() throws Exception {
+        mockMvc.perform(get("/feature-flags").header("Authorization", bearer(trivoreToken(OTHER_CLIENT, ADMIN_SCOPES))))
+            .andExpect(status().isOk());
     }
 
     @Test

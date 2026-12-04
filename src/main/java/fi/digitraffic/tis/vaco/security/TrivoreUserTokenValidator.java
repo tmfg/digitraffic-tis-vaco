@@ -22,7 +22,7 @@ final class TrivoreUserTokenValidator implements OAuth2TokenValidator<Jwt> {
     /**
      * The roles of a member of the admin group.
      */
-    static final List<String> ADMIN_ROLES = List.of("vaco.admin", "vaco.apiuser");
+    static final List<String> ADMIN_ROLES = List.of("vaco.admin");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TrivoreUserTokenValidator.class);
     private static final OAuth2Error NOT_ADMIN = new OAuth2Error("invalid_token", "User is not a VACO admin", null);
