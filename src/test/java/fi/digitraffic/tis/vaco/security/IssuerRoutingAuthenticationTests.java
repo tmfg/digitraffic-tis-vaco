@@ -16,8 +16,11 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import fi.digitraffic.tis.vaco.AadOAuth2LoginSecurityConfig;
 import fi.digitraffic.tis.vaco.TestObjects;
+import fi.digitraffic.tis.vaco.VacoException;
 import fi.digitraffic.tis.vaco.configuration.Trivore;
 import fi.digitraffic.tis.vaco.configuration.VacoProperties;
+import fi.digitraffic.tis.vaco.featureflags.FeatureFlagsController;
+import fi.digitraffic.tis.vaco.featureflags.FeatureFlagsService;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -58,6 +61,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -75,6 +79,12 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -100,6 +110,13 @@ class IssuerRoutingAuthenticationTests {
     private static final String ENTRA_AUDIENCE = "api-audience";
     private static final String API_USER_AUTHORITY = "hasAuthority('vaco.apiuser')";
     private static final String DATA_DELIVERY_PATH = "/ui/data-delivery";
+    private static final String FEATURE_FLAGS_PATH = "/feature-flags";
+    // the shapes of a real Trivore user access token: aud is a list with the UI client id, sub is a 24 character user id, no azp
+    private static final String UI_CLIENT = "4825901912012767";
+    private static final String ADMIN_GROUP = "6af4519f342b56fa1a9512d1";
+    private static final String USER_ID = "5f1e2d3c4b5a69788796a5b4";
+    private static final Map<String, Object> USER_CLAIMS = Map.of("scope", "openid profile");
+    private static final TrivoreGroupMembership MEMBERSHIP = mock(TrivoreGroupMembership.class);
     private static final String ADMIN_EXPORT_PATH = "/ui/admin/data-delivery/export";
 
     private static final Map<String, RSAKey> KEYS = new ConcurrentHashMap<>();
@@ -155,7 +172,7 @@ class IssuerRoutingAuthenticationTests {
         @Bean
         VacoProperties vacoProperties() {
             VacoProperties base = TestObjects.vacoProperties();
-            Trivore trivore = new Trivore(BASE + "/trivore");
+            Trivore trivore = new Trivore(BASE + "/trivore", UI_CLIENT, ADMIN_GROUP);
             return new VacoProperties(base.environment(), base.temporaryDirectory(), base.s3ProcessingBucket(),
                 base.s3PackagesBucket(), base.baseUrl(), base.contextUrl(), base.companyNameClaim(), base.aws(),
                 base.azureAd(), trivore, base.email(), base.cleanup(), base.msGraph(), base.encryptionKeys(),
@@ -163,8 +180,18 @@ class IssuerRoutingAuthenticationTests {
         }
 
         @Bean
+        TrivoreGroupMembership trivoreGroupMembership() {
+            return MEMBERSHIP;
+        }
+
+        @Bean
         Endpoints endpoints() {
             return new Endpoints();
+        }
+
+        @Bean
+        FeatureFlagsController featureFlagsController() {
+            return new FeatureFlagsController(mock(FeatureFlagsService.class));
         }
     }
 
@@ -179,6 +206,13 @@ class IssuerRoutingAuthenticationTests {
         @GetMapping("/me")
         String me() {
             return "me";
+        }
+
+        @GetMapping("/v1/probe/authorities")
+        String authorities() {
+            return SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+                .map(a -> a.getAuthority())
+                .collect(java.util.stream.Collectors.joining(","));
         }
 
         @GetMapping("/v1/unauthorized")
@@ -260,6 +294,7 @@ class IssuerRoutingAuthenticationTests {
 
     @BeforeEach
     void setUpMockMvc() {
+        reset(MEMBERSHIP);
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         accessLogger = (Logger) LoggerFactory.getLogger(ApiAccessLogFilter.LOGGER_NAME);
         accessLogger.setLevel(Level.INFO);
@@ -585,6 +620,96 @@ class IssuerRoutingAuthenticationTests {
     @Test
     void noTokenIsRejected() throws Exception {
         mockMvc.perform(get("/v1/queue/abc")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void trivoreAdminUserTokenGetsOnlyTheAdminRole() throws Exception {
+        when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(true);
+        String token = userToken();
+        mockMvc.perform(post("/ui/admin/companies").header("Authorization", bearer(token)))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/queue/abc").header("Authorization", bearer(token)))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(get(DATA_DELIVERY_PATH).header("Authorization", bearer(token)))
+            .andExpect(content().string("admin"));
+        assertThat(authoritiesOf(token), equalTo(List.of("vaco.admin")));
+    }
+
+    @Test
+    void trivoreAdminUserTokenReachesFeatureFlags() throws Exception {
+        when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(true);
+        mockMvc.perform(get(FEATURE_FLAGS_PATH).header("Authorization", bearer(userToken())))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void apiUserOnlyClientTokenGetsForbiddenOnFeatureFlags() throws Exception {
+        mockMvc.perform(get(FEATURE_FLAGS_PATH).header("Authorization", bearer(trivoreToken(OTHER_CLIENT, APIUSER_SCOPES))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void apiUserAndAdminClientTokenReachesFeatureFlags() throws Exception {
+        mockMvc.perform(get(FEATURE_FLAGS_PATH).header("Authorization", bearer(trivoreToken(OTHER_CLIENT, ADMIN_SCOPES))))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void trivoreUserTokenOfANonMemberIsRejected() throws Exception {
+        when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(false);
+        mockMvc.perform(get("/me").header("Authorization", bearer(userToken())))
+            .andExpect(status().isUnauthorized());
+        verify(MEMBERSHIP, times(1)).isMember(USER_ID, ADMIN_GROUP);
+    }
+
+    @Test
+    void trivoreUserTokenIsRejectedWhenTheManagementApiFails() throws Exception {
+        when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenThrow(new VacoException("Management API is down"));
+        mockMvc.perform(get("/me").header("Authorization", bearer(userToken())))
+            .andExpect(status().isUnauthorized());
+        verify(MEMBERSHIP, times(1)).isMember(USER_ID, ADMIN_GROUP);
+    }
+
+    @Test
+    void trivoreUserTokenScopeNeverGivesARole() throws Exception {
+        when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(false);
+        String token = sign("trivore", BASE + "/trivore", USER_ID, List.of(UI_CLIENT), inOneHour(),
+            Map.of("scope", "openid vaco.admin"));
+        mockMvc.perform(post("/ui/admin/companies").header("Authorization", bearer(token)))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void trivoreTokenForAnotherAudienceMakesNoMembershipCall() throws Exception {
+        String foreign = sign("trivore", BASE + "/trivore", USER_ID, List.of(OTHER_CLIENT), inOneHour(), USER_CLAIMS);
+        mockMvc.perform(get("/me").header("Authorization", bearer(foreign))).andExpect(status().isUnauthorized());
+        verifyNoInteractions(MEMBERSHIP);
+    }
+
+    @Test
+    void trivoreClientCredentialsTokenMakesNoMembershipCall() throws Exception {
+        mockMvc.perform(post("/ui/admin/companies").header("Authorization", bearer(trivoreToken(OTHER_CLIENT, ADMIN_SCOPES))))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/queue/abc").header("Authorization", bearer(trivoreToken(OTHER_CLIENT, APIUSER_SCOPES))))
+            .andExpect(status().isOk());
+        verifyNoInteractions(MEMBERSHIP);
+    }
+
+    private static String userToken() throws JOSEException {
+        return sign("trivore", BASE + "/trivore", USER_ID, List.of(UI_CLIENT), inOneHour(), USER_CLAIMS);
+    }
+
+    /**
+     * Authorities that the authentication gives to the token, read through the probe endpoint.
+     */
+    private List<String> authoritiesOf(String token) throws Exception {
+        String body = mockMvc.perform(get("/v1/probe/authorities").header("Authorization", bearer(token)))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        return Arrays.stream(body.split(","))
+            .filter(a -> !a.startsWith("FACTOR_"))
+            .sorted()
+            .toList();
     }
 
     @Test

@@ -1,15 +1,20 @@
 package fi.digitraffic.tis.vaco.me;
 
 import fi.digitraffic.tis.utilities.Streams;
+import fi.digitraffic.tis.vaco.VacoException;
 import fi.digitraffic.tis.vaco.company.model.Company;
 import fi.digitraffic.tis.vaco.company.service.CompanyHierarchyService;
 import fi.digitraffic.tis.vaco.fintrafficid.FintrafficIdService;
 import fi.digitraffic.tis.vaco.fintrafficid.model.FintrafficIdGroup;
 import fi.digitraffic.tis.vaco.fintrafficid.model.OrganizationData;
 import fi.digitraffic.tis.vaco.queuehandler.model.Entry;
+import fi.digitraffic.tis.vaco.security.TrivoreGroupMembership;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
@@ -19,6 +24,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 @Service
 public class MeService {
@@ -29,16 +36,63 @@ public class MeService {
 
     private final CompanyHierarchyService companyHierarchyService;
 
+    private final ObjectProvider<TrivoreGroupMembership> trivoreGroupMembership;
+
+    private final String trivoreUiClientId;
+
     public MeService(CompanyHierarchyService companyHierarchyService,
-                     FintrafficIdService fintrafficIdService) {
+                     FintrafficIdService fintrafficIdService,
+                     ObjectProvider<TrivoreGroupMembership> trivoreGroupMembership,
+                     @Value("${vaco.trivore.ui-client-id:}") String trivoreUiClientId) {
         this.companyHierarchyService = Objects.requireNonNull(companyHierarchyService);
         this.fintrafficIdService = Objects.requireNonNull(fintrafficIdService);
+        this.trivoreGroupMembership = Objects.requireNonNull(trivoreGroupMembership);
+        this.trivoreUiClientId = trivoreUiClientId;
     }
 
+    /**
+     * @return the companies of the current user. An Entra user gets them from MS Graph. A Trivore ID user token gets
+     *         them from the {@code businessId} of the user's Trivore ID groups. Any other token gets none.
+     */
     public Set<Company> findCompanies() {
-        return currentToken().map(token -> token.getToken().getClaimAsString("oid"))
-            .map(this::findCompanies)
-            .orElse(Set.of());
+        return currentToken().map(token -> {
+            String oid = token.getToken().getClaimAsString("oid");
+            if (oid != null) {
+                return findCompanies(oid);
+            }
+            if (isTrivoreUserToken(token)) {
+                return findTrivoreCompanies(token.getToken().getSubject());
+            }
+            return Set.<Company>of();
+        }).orElse(Set.of());
+    }
+
+    private boolean isTrivoreUserToken(JwtAuthenticationToken token) {
+        List<String> audience = token.getToken().getAudience();
+        return trivoreUiClientId != null
+            && !trivoreUiClientId.isBlank()
+            && audience != null
+            && audience.contains(trivoreUiClientId);
+    }
+
+    private Set<Company> findTrivoreCompanies(String userId) {
+        TrivoreGroupMembership membership = trivoreGroupMembership.getIfAvailable();
+        if (membership == null || userId == null || userId.isBlank()) {
+            return Set.of();
+        }
+        Set<Company> companies = new HashSet<>();
+        try {
+            membership.businessIds(userId).forEach(
+                businessId -> companyHierarchyService.findByBusinessId(businessId).ifPresent(companies::add));
+        } catch (VacoException e) {
+            logger.error("Failed to read the groups of Trivore ID user {}, treating the user as a member of public-validation-test", userId, e);
+            return Set.of(companyHierarchyService.getPublicTestCompany());
+        }
+        if (companies.isEmpty()) {
+            logger.info("Trivore ID user {} has no group that matches a VACO company, treating the user as a member of public-validation-test", userId);
+            return Set.of(companyHierarchyService.getPublicTestCompany());
+        }
+        return companies;
     }
 
     /**
@@ -134,6 +188,20 @@ public class MeService {
 
     public boolean isApiUser() {
         return hasRole("vaco.apiuser");
+    }
+
+    /**
+     * @return the authorities of the current token, which VACO uses as roles, in alphabetical order. VACO excludes
+     *         Spring Security factor authorities. Empty without a token.
+     */
+    public Set<String> currentRoles() {
+        return currentToken()
+            .map(t -> t.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(a -> !a.startsWith("FACTOR_"))
+                .collect(Collectors.toCollection(TreeSet::new)))
+            .<Set<String>>map(roles -> roles)
+            .orElse(Set.of());
     }
 
     private boolean hasRole(String role) {

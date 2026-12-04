@@ -17,6 +17,7 @@ import fi.digitraffic.tis.vaco.company.model.Hierarchy;
 import fi.digitraffic.tis.vaco.company.model.Partnership;
 import fi.digitraffic.tis.vaco.company.model.PartnershipType;
 import fi.digitraffic.tis.vaco.company.service.CompanyHierarchyService;
+import fi.digitraffic.tis.vaco.configuration.Trivore;
 import fi.digitraffic.tis.vaco.configuration.VacoProperties;
 import fi.digitraffic.tis.vaco.credentials.CredentialsService;
 import fi.digitraffic.tis.vaco.entries.EntryService;
@@ -155,15 +156,20 @@ public class UiController {
     @GetMapping(path = "/bootstrap")
     @JsonView(DataVisibility.Public.class)
     public ResponseEntity<ImmutableBootstrap> bootstrap() {
+        Trivore trivore = vacoProperties.trivore();
         return ResponseEntity.ok()
             .body(ImmutableBootstrap.of(
                 vacoProperties.environment(),
                 vacoProperties.baseUrl(),
                 vacoProperties.azureAd().tenantId(),
                 vacoProperties.azureAd().clientId(),
-                bootstrapBuildInfo()));
+                bootstrapBuildInfo(),
+                authProvider,
+                trivore != null && trivore.enabled() ? trivore.issuerUri() : "",
+                trivore != null && trivore.uiClientId() != null ? trivore.uiClientId() : ""));
     }
 
+    private @Value("${vaco.ui.auth-provider:entra}") String authProvider;
     private @Value("${git.build.version:#{'latest'}}") String buildVersion;
     private @Value("${git.commit.id.full:#{'HEAD'}}") String commitId;
 
