@@ -110,6 +110,7 @@ class IssuerRoutingAuthenticationTests {
     private static final String ENTRA_AUDIENCE = "api-audience";
     private static final String API_USER_AUTHORITY = "hasAuthority('vaco.apiuser')";
     private static final String DATA_DELIVERY_PATH = "/ui/data-delivery";
+    private static final String FEATURE_FLAGS_PATH = "/feature-flags";
     // the shapes of a real Trivore user access token: aud is a list with the UI client id, sub is a 24 character user id, no azp
     private static final String UI_CLIENT = "4825901912012767";
     private static final String ADMIN_GROUP = "6af4519f342b56fa1a9512d1";
@@ -637,19 +638,19 @@ class IssuerRoutingAuthenticationTests {
     @Test
     void trivoreAdminUserTokenReachesFeatureFlags() throws Exception {
         when(MEMBERSHIP.isMember(USER_ID, ADMIN_GROUP)).thenReturn(true);
-        mockMvc.perform(get("/feature-flags").header("Authorization", bearer(userToken())))
+        mockMvc.perform(get(FEATURE_FLAGS_PATH).header("Authorization", bearer(userToken())))
             .andExpect(status().isOk());
     }
 
     @Test
     void apiUserOnlyClientTokenGetsForbiddenOnFeatureFlags() throws Exception {
-        mockMvc.perform(get("/feature-flags").header("Authorization", bearer(trivoreToken(OTHER_CLIENT, APIUSER_SCOPES))))
+        mockMvc.perform(get(FEATURE_FLAGS_PATH).header("Authorization", bearer(trivoreToken(OTHER_CLIENT, APIUSER_SCOPES))))
             .andExpect(status().isForbidden());
     }
 
     @Test
     void apiUserAndAdminClientTokenReachesFeatureFlags() throws Exception {
-        mockMvc.perform(get("/feature-flags").header("Authorization", bearer(trivoreToken(OTHER_CLIENT, ADMIN_SCOPES))))
+        mockMvc.perform(get(FEATURE_FLAGS_PATH).header("Authorization", bearer(trivoreToken(OTHER_CLIENT, ADMIN_SCOPES))))
             .andExpect(status().isOk());
     }
 
