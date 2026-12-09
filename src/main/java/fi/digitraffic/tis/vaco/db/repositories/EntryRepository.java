@@ -180,6 +180,25 @@ public class EntryRepository {
                 entry.publicId());
     }
 
+    /**
+     * Stores the final status and the completion time in one statement. A reader sees both values or neither.
+     * Like the single-column updates, this has no condition besides the public id.
+     *
+     * @param entry Entry to complete
+     * @param status Final status of the entry
+     */
+    public void completeEntryProcessingWithStatus(Entry entry, Status status) {
+        jdbc.update("""
+                UPDATE entry
+                   SET updated=NOW(),
+                       completed=NOW(),
+                       status = (?)::status
+                 WHERE public_id = ?
+                """,
+                status.fieldName(),
+                entry.publicId());
+    }
+
     public void markStatus(Entry entry, Status status) {
         jdbc.update("""
                UPDATE entry

@@ -8,10 +8,14 @@ import fi.digitraffic.tis.SpringBootIntegrationTestBase;
 import fi.digitraffic.tis.utilities.Streams;
 import fi.digitraffic.tis.vaco.TestObjects;
 import fi.digitraffic.tis.vaco.company.service.CompanyHierarchyService;
+import fi.digitraffic.tis.vaco.db.mapper.RecordMapper;
 import fi.digitraffic.tis.vaco.db.model.CompanyRecord;
+import fi.digitraffic.tis.vaco.db.model.EntryRecord;
 import fi.digitraffic.tis.vaco.db.model.RulesetRecord;
 import fi.digitraffic.tis.vaco.db.repositories.CompanyRepository;
+import fi.digitraffic.tis.vaco.db.repositories.EntryRepository;
 import fi.digitraffic.tis.vaco.db.repositories.RulesetRepository;
+import fi.digitraffic.tis.vaco.entries.model.Status;
 import fi.digitraffic.tis.vaco.process.TaskService;
 import fi.digitraffic.tis.vaco.process.model.ImmutableTask;
 import fi.digitraffic.tis.vaco.process.model.Task;
@@ -38,12 +42,20 @@ import java.util.Optional;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
 
     @Autowired
     private EntryService entryService;
+
+    @Autowired
+    private EntryRepository entryRepository;
+
+    @Autowired
+    private RecordMapper recordMapper;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -93,6 +105,26 @@ class EntryServiceIntegrationTests extends SpringBootIntegrationTestBase {
             () -> assertThat(result.businessId(), equalTo(Constants.FINTRAFFIC_BUSINESS_ID)),
             () -> assertThat(Streams.collect(result.validations(), ValidationInput::name), equalTo(List.of(validation.name()))),
             () -> assertThat(Streams.collect(result.conversions(), ConversionInput::name), equalTo(List.of(conversion.name())))
+        );
+    }
+
+    @Test
+    void completeWithFinalStatusStoresStatusAndCompletionTimeTogether() {
+        EntryRecord entryRecord = entryRepository.create(entry, Optional.empty(), Optional.empty()).orElseThrow();
+        Entry created = recordMapper.toEntryBuilder(entryRecord, Optional.empty(), Optional.empty()).build();
+        entryService.markStarted(created);
+        Entry started = entryService.findEntry(created.publicId()).orElseThrow();
+        assertThat(started.status(), equalTo(Status.PROCESSING));
+        assertThat(started.completed(), nullValue());
+
+        entryService.completeWithFinalStatus(created);
+
+        Entry result = entryService.findEntry(created.publicId()).orElseThrow();
+        assertAll(
+            () -> assertThat(result.completed(), notNullValue()),
+            () -> assertThat(result.updated().isAfter(started.updated()), equalTo(true)),
+            // an entry without tasks resolves as cancelled
+            () -> assertThat(result.status(), equalTo(Status.CANCELLED))
         );
     }
 

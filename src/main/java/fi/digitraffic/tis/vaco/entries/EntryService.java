@@ -81,16 +81,17 @@ public class EntryService {
     }
 
     /**
-     * Update entry's status based on transitive values from tasks and errors. Should only be called after entry
-     * processing is done.
+     * Resolve entry's final status from the tasks, then store the status and the completion time in one write.
+     * Call this only after VACO completes entry processing.
      *
-     * @param entry Entry to update
+     * @param entry Entry to complete
      */
-    public void updateStatus(Entry entry) {
+    public void completeWithFinalStatus(Entry entry) {
         Optional<EntryRecord> entryRecord = entryRepository.findByPublicId(entry.publicId());
         Status status = resolveStatus(entryRecord);
-        entryRepository.markStatus(entry, status);
+        entryRepository.completeEntryProcessingWithStatus(entry, status);
         cachingService.invalidateEntry(entry.publicId());
+        cachingService.invalidateEntrySummaries(entry.businessId());
     }
 
     private Status resolveStatus(Optional<EntryRecord> entryRecord) {

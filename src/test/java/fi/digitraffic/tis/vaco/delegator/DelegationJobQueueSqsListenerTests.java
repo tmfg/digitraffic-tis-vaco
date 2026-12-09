@@ -21,12 +21,18 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.BDDMockito;
+import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.List;
+
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @ExtendWith(MockitoExtension.class)
@@ -89,6 +95,32 @@ class DelegationJobQueueSqsListenerTests extends SpringBootIntegrationTestBase {
     @AfterEach
     void tearDown() {
         verifyNoMoreInteractions(messagingService, taskRepository, downloadRule, stopsAndQuaysRule, rulesetSubmissionService);
+    }
+
+    @Test
+    void completesEntryWithFinalStatusInOneCallBeforeNotifying() {
+        EntryService entryServiceMock = mock(EntryService.class);
+        TaskService taskServiceMock = mock(TaskService.class);
+        NotificationsService notificationsServiceMock = mock(NotificationsService.class);
+        BDDMockito.given(taskServiceMock.findTasksToExecute(entry)).willReturn(List.of());
+        BDDMockito.given(taskServiceMock.areAllTasksCompleted(entry)).willReturn(true);
+        DelegationJobQueueSqsListener mockedListener = new DelegationJobQueueSqsListener(
+            messagingService,
+            taskServiceMock,
+            rulesetService,
+            downloadRule,
+            stopsAndQuaysRule,
+            entryServiceMock,
+            rulesetSubmissionService,
+            notificationsServiceMock);
+
+        mockedListener.listen(jobMessage, acknowledgement);
+
+        InOrder inOrder = Mockito.inOrder(entryServiceMock, notificationsServiceMock);
+        inOrder.verify(entryServiceMock).markStarted(entry);
+        inOrder.verify(entryServiceMock).completeWithFinalStatus(entry);
+        inOrder.verify(notificationsServiceMock).notifyEntryComplete(entry);
+        verifyNoMoreInteractions(entryServiceMock, notificationsServiceMock);
     }
 
     @Test
