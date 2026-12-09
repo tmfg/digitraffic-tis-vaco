@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
@@ -27,10 +28,26 @@ public class SpringWebClientShim {
     }
 
     public <T> Optional<JsonNode> executeRequest(HttpMethod method, String uri, Map<String, String> headers) {
-        return executeRequest(method, uri, headers, Optional.empty());
+        return executeRequest(method, uri, headers, Optional.empty(), null);
+    }
+
+    /**
+     * @param timeout longest time to wait for the complete answer. A request that does not finish in time fails with
+     *                {@link HttpClientException}.
+     */
+    public Optional<JsonNode> executeRequest(HttpMethod method, String uri, Map<String, String> headers, Duration timeout) {
+        return executeRequest(method, uri, headers, Optional.empty(), timeout);
     }
 
     public <T> Optional<JsonNode> executeRequest(HttpMethod method, String uri, Map<String, String> headers, Optional<T> body) {
+        return executeRequest(method, uri, headers, body, null);
+    }
+
+    private <T> Optional<JsonNode> executeRequest(HttpMethod method,
+                                                  String uri,
+                                                  Map<String, String> headers,
+                                                  Optional<T> body,
+                                                  Duration timeout) {
         try {
             logger.info("Executing request [{} {}]", method, uri);
             WebClient.RequestBodySpec requestSpec = httpClient.method(method)
@@ -47,7 +64,7 @@ public class SpringWebClientShim {
                 request = requestSpec;
             }
 
-            return request
+            Mono<JsonNode> response = request
                 .retrieve()
                 .toEntity(JsonNode.class)
                 .flatMap(entity -> {
@@ -58,8 +75,11 @@ public class SpringWebClientShim {
                     } else {
                         return Mono.empty();
                     }
-                })
-                .blockOptional();
+                });
+            if (timeout != null) {
+                response = response.timeout(timeout);
+            }
+            return response.blockOptional();
         } catch (Exception e) {
             throw new HttpClientException("Failed to execute request " + method + " " + uri, e);
         }

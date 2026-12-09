@@ -98,9 +98,9 @@ class TrivoreDiscoveryFailureTests {
         });
         server.start();
 
-        Trivore trivore = new Trivore(issuer);
+        Trivore trivore = new Trivore(issuer, null, null);
         AuthenticationManagerResolver<HttpServletRequest> resolver = IssuerRoutingAuthentication.create(
-            ENTRA_ISSUER, mock(JwtDecoder.class), new JwtAuthenticationConverter(), trivore, clock, DISCOVERY_TIMEOUT);
+            ENTRA_ISSUER, mock(JwtDecoder.class), new JwtAuthenticationConverter(), trivore, null, clock, DISCOVERY_TIMEOUT);
         mockMvc = MockMvcBuilders.standaloneSetup(new Endpoint())
             .addFilters(new BearerTokenAuthenticationFilter(resolver))
             .build();
@@ -191,9 +191,9 @@ class TrivoreDiscoveryFailureTests {
         });
         slow.start();
         try {
-            Trivore trivore = new Trivore(slowIssuer);
+            Trivore trivore = new Trivore(slowIssuer, null, null);
             AuthenticationManagerResolver<HttpServletRequest> resolver = IssuerRoutingAuthentication.create(
-                ENTRA_ISSUER, mock(JwtDecoder.class), new JwtAuthenticationConverter(), trivore, clock,
+                ENTRA_ISSUER, mock(JwtDecoder.class), new JwtAuthenticationConverter(), trivore, null, clock,
                 Duration.ofMillis(200));
             MockMvc slowMvc = MockMvcBuilders.standaloneSetup(new Endpoint())
                 .addFilters(new BearerTokenAuthenticationFilter(resolver))
