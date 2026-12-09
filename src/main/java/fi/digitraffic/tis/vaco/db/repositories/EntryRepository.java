@@ -187,7 +187,7 @@ public class EntryRepository {
      * @param entry Entry to complete
      * @param status Final status of the entry
      */
-    public void completeEntryProcessing(Entry entry, Status status) {
+    public void completeEntryProcessingWithStatus(Entry entry, Status status) {
         jdbc.update("""
                 UPDATE entry
                    SET updated=NOW(),

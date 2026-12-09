@@ -142,7 +142,7 @@ class EntryServiceTests {
         BDDMockito.given(entryRepository.findByPublicId(entry.publicId())).willReturn(Optional.of(entryRecord));
         entryService.completeWithFinalStatus(entry);
         inOrderRepository.verify(entryRepository).findByPublicId(entry.publicId());
-        inOrderRepository.verify(entryRepository).completeEntryProcessing(entry, status);
+        inOrderRepository.verify(entryRepository).completeEntryProcessingWithStatus(entry, status);
     }
 
     private void thenCacheIsInvalidated() {

@@ -89,7 +89,7 @@ public class EntryService {
     public void completeWithFinalStatus(Entry entry) {
         Optional<EntryRecord> entryRecord = entryRepository.findByPublicId(entry.publicId());
         Status status = resolveStatus(entryRecord);
-        entryRepository.completeEntryProcessing(entry, status);
+        entryRepository.completeEntryProcessingWithStatus(entry, status);
         cachingService.invalidateEntry(entry.publicId());
         cachingService.invalidateEntrySummaries(entry.businessId());
     }
