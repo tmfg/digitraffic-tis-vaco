@@ -27,6 +27,7 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.web.reactive.function.client.WebClient;
 import software.amazon.awssdk.transfer.s3.S3TransferManager;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
@@ -47,6 +48,8 @@ public class VacoConfiguration {
         HttpClientConfiguration configuration = ImmutableHttpClientConfiguration.builder()
             .baseUri(vacoProperties.baseUrl())
             .userAgentExtension("VACO/" + ((gitCommitIdAbbreviation != null) ? gitCommitIdAbbreviation : vacoProperties.environment()))
+            // webhook receivers can take several seconds to respond for large datasets, so 5 s default is too tight
+            .headersTimeout(Duration.ofSeconds(15))
             .build();
         return new VacoHttpClient(new HttpClient(configuration), credentialsService, entryService, featureFlagsService);
     }
