@@ -49,7 +49,7 @@
         <awspringcloud.version>4.2.2</awspringcloud.version>
         <azurespring.version>7.4.0</azurespring.version>
         <immutables.version>2.12.3</immutables.version>
-        <mockito.version>5.24.0</mockito.version>
+        <mockito.version>5.25.0</mockito.version>
         <guava.version>33.8.0-jre</guava.version>
         <msgraph.version>6.74.0</msgraph.version>
         <httpclient5.version>5.6.4</httpclient5.version>
@@ -63,7 +63,7 @@
         <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
         <jib-maven-plugin.version>3.5.2</jib-maven-plugin.version>
-        <build-helper-maven-plugin.version>3.6.1</build-helper-maven-plugin.version>
+        <build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
         <sonar.organization>fintraffic</sonar.organization>
