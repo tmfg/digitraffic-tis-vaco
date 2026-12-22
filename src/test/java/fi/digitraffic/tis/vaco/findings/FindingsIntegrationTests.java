@@ -6,6 +6,7 @@ import fi.digitraffic.tis.vaco.db.mapper.RecordMapper;
 import fi.digitraffic.tis.vaco.db.model.ContextRecord;
 import fi.digitraffic.tis.vaco.db.model.CredentialsRecord;
 import fi.digitraffic.tis.vaco.db.model.EntryRecord;
+import fi.digitraffic.tis.vaco.db.model.FindingRecord;
 import fi.digitraffic.tis.vaco.db.repositories.EntryRepository;
 import fi.digitraffic.tis.vaco.db.repositories.FindingRepository;
 import fi.digitraffic.tis.vaco.db.repositories.RulesetRepository;
@@ -24,9 +25,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -114,6 +119,49 @@ class FindingsIntegrationTests extends SpringBootIntegrationTestBase {
         assertThatSeverityIsError(tripsDistanceError, "trip_distance_exceeds_shape_distance");
 
 
+    }
+
+    @Test
+    void createFindingsStoresEveryFindingOfALargeListAndAppliesSeverityOverrides() {
+        Map<Integer, String> overriddenMessages = Map.of(
+            10, "duplicate_key",
+            120, "equal_shape_distance_diff_coordinates",
+            230, "decreasing_or_equal_stop_time_distance");
+        Map<String, String> overriddenSeverities = Map.of(
+            "duplicate_key", "WARNING",
+            "equal_shape_distance_diff_coordinates", "INFO",
+            "decreasing_or_equal_stop_time_distance", "WARNING");
+
+        List<Finding> findings = new ArrayList<>();
+        Map<String, String> expectedSeverities = new HashMap<>();
+        for (int i = 0; i < 250; i++) {
+            String message = overriddenMessages.getOrDefault(i, "bulk_finding_" + i);
+            String severity = i % 2 == 0 ? "ERROR" : "NOTICE";
+            findings.add(TestObjects.aFinding(rule.id(), task.id())
+                .source("bulk-source-" + i)
+                .message(message)
+                .severity(severity)
+                .raw(("bulk-raw-" + i).getBytes(StandardCharsets.UTF_8))
+                .build());
+            expectedSeverities.put(message, overriddenSeverities.getOrDefault(message, severity));
+        }
+
+        assertThat(findingRepository.createFindings(findings), equalTo(true));
+
+        List<FindingRecord> stored = findingRepository.findFindingsByTaskId(task.id()).stream()
+            .filter(f -> f.source().startsWith("bulk-source-"))
+            .toList();
+        assertThat(stored.size(), equalTo(250));
+        assertThat(stored.stream().map(FindingRecord::message).collect(Collectors.toSet()), equalTo(expectedSeverities.keySet()));
+        assertThat(stored.stream().collect(Collectors.toMap(FindingRecord::message, FindingRecord::severity)), equalTo(expectedSeverities));
+
+        for (FindingRecord record : stored) {
+            int i = Integer.parseInt(record.source().substring("bulk-source-".length()));
+            assertThat(record.message(), equalTo(overriddenMessages.getOrDefault(i, "bulk_finding_" + i)));
+            assertThat(record.taskId(), equalTo(task.id()));
+            assertThat(record.rulesetId(), equalTo(rule.id()));
+            assertThat(new String(record.raw(), StandardCharsets.UTF_8), equalTo("bulk-raw-" + i));
+        }
     }
 
     private static void assertThatSeverityIsError(AggregatedFinding Error, String error) {
