@@ -44,7 +44,7 @@
     <properties>
         <!-- versions for all dependencies which support BOMs, see also dependencyManagement -->
         <java.version>25</java.version>
-        <awssdk.version>2.55.1</awssdk.version>
+        <awssdk.version>2.57.0</awssdk.version>
         <mapstruct.version>1.5.5.Final</mapstruct.version>
         <awspringcloud.version>4.2.2</awspringcloud.version>
         <azurespring.version>7.4.0</azurespring.version>
