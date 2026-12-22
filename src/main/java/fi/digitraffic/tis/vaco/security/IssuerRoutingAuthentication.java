@@ -119,7 +119,8 @@ public final class IssuerRoutingAuthentication {
 
     /**
      * Used for the discovery document and for the key set. The connect timeout and the read timeout are both the
-     * given timeout.
+     * given timeout. The JWT decoder builder accepts only {@code RestOperations}: replace it when Spring Security
+     * offers a {@code RestClient} option, before Spring Framework 8.
      */
     private static RestOperations discoveryRestOperations(Duration timeout) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
