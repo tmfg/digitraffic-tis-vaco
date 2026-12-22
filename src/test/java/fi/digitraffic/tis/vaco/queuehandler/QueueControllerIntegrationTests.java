@@ -40,7 +40,7 @@ class QueueControllerIntegrationTests extends SpringBootIntegrationTestBase {
     @Test
     void canCreateEntryAndFetchItsDetailsWithPublicId() throws Exception {
         // create new entry to queue
-        CreateEntryRequest request = TestObjects.aValidationEntryRequest().build();
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest().addNotifications("notified@example.com").build();
         String oid = "Rohn Mnadoj";
         JwtAuthenticationToken rohnMnadoj = TestObjects.jwtAuthenticationToken(oid);
         SecurityContextHolder.getContext().setAuthentication(rohnMnadoj);
@@ -71,6 +71,14 @@ class QueueControllerIntegrationTests extends SpringBootIntegrationTestBase {
         assertThat(magic.href(), equalTo("http://localhost:8080/ui/data/" + fetchResult.get("data").get("publicId").stringValue()));
 
         assertThat("API endpoints should not expose internal IDs.", fetchResult.get("data").has("id"), equalTo(false));
+
+        // fields without a view annotation stay visible, fields restricted to other views are hidden from the public view
+        String publicId = fetchResult.get("data").get("publicId").stringValue();
+        assertThat("Entry has notifications stored.", entryService.findEntry(publicId).get().notifications().isEmpty(), equalTo(false));
+        assertAll("Public view hides restricted fields",
+            () -> assertThat(fetchResult.get("data").has("publicId"), equalTo(true)),
+            () -> assertThat(fetchResult.get("data").has("notifications"), equalTo(false)),
+            () -> assertThat(fetchResult.get("data").has("packages"), equalTo(false)));
     }
 
     private List<CreateEntryRequest> generateTestEntries(int count, String name) {
