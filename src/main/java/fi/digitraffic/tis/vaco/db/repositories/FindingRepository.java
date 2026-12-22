@@ -9,10 +9,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,17 +91,24 @@ public class FindingRepository {
                              ?)
                           RETURNING id, public_id, task_id, ruleset_id, source, message, severity, raw
                     """,
-                findings,
-                100,
-                (ps, finding) -> {
-                    ps.setLong(1, finding.taskId());
-                    ps.setLong(2, finding.rulesetId());
-                    ps.setString(3, finding.source());
-                    ps.setString(4, finding.message());
-                    ps.setLong(5, finding.rulesetId());
-                    ps.setString(6, finding.message());
-                    ps.setString(7, finding.severity());
-                    ps.setObject(8, finding.raw());
+                new BatchPreparedStatementSetter() {
+                    @Override
+                    public void setValues(PreparedStatement ps, int i) throws SQLException {
+                        Finding finding = findings.get(i);
+                        ps.setLong(1, finding.taskId());
+                        ps.setLong(2, finding.rulesetId());
+                        ps.setString(3, finding.source());
+                        ps.setString(4, finding.message());
+                        ps.setLong(5, finding.rulesetId());
+                        ps.setString(6, finding.message());
+                        ps.setString(7, finding.severity());
+                        ps.setObject(8, finding.raw());
+                    }
+
+                    @Override
+                    public int getBatchSize() {
+                        return findings.size();
+                    }
                 });
             // TODO: inspect result counts to determine everything was inserted
             return true;
