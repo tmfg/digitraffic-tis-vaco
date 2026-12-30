@@ -196,14 +196,14 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
     }
 
     /**
-     * Reports an error finding and fails the task when the download was refused because credentials would have been
-     * sent over http.
+     * Reports an error finding and fails the task when VACO blocks a download because the entry has credentials and
+     * an http URL.
      */
     private Function<DownloadResponse, DownloadResponse> failOnBlockedCredentials(Entry entry, Task task) {
         return downloadResponse -> {
             if (downloadResponse.result().equals(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS)) {
                 createFinding(entry, task, downloadResponse.result()).ifPresent(findingService::reportFinding);
-                throw new RuleExecutionException("Credentials require an https:// URL, download of entry " + entry.publicId() + " was refused");
+                throw new RuleExecutionException("VACO refused to download entry " + entry.publicId() + ": credentials require an https:// URL");
             }
             return downloadResponse;
         };
