@@ -74,8 +74,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 class BadgeControllerSystemTests extends SpringBootIntegrationTestBase {
 
     /**
-     * The SQS listener can wait up to its 10-second maximum delay between polls before it receives a job
-     * from an idle queue, so the wait must be longer than that delay plus the processing time.
+     * Receiving a job from an idle queue can take about 10 seconds, so the wait must be well above that.
      */
     private static final int JOB_PROCESSING_MAX_WAIT_MS = 30_000;
 
