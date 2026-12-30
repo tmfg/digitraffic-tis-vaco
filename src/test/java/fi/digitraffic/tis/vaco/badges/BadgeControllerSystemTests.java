@@ -73,6 +73,12 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 @ExtendWith(MockitoExtension.class)
 class BadgeControllerSystemTests extends SpringBootIntegrationTestBase {
 
+    /**
+     * The SQS listener can wait up to its 10-second maximum delay between polls before it receives a job
+     * from an idle queue, so the wait must be longer than that delay plus the processing time.
+     */
+    private static final int JOB_PROCESSING_MAX_WAIT_MS = 30_000;
+
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
     private HttpServer server;
@@ -218,7 +224,7 @@ class BadgeControllerSystemTests extends SpringBootIntegrationTestBase {
             .build();
         messagingService.submitProcessingJob(job);
 
-        waitForEntryProcessingToFinish(createdEntry.publicId(), 10_000);
+        waitForEntryProcessingToFinish(createdEntry.publicId(), JOB_PROCESSING_MAX_WAIT_MS);
 
         verifyBadges(createdEntry, List.of(Status.CANCELLED, Status.FAILED, Status.CANCELLED));
 
@@ -252,11 +258,11 @@ class BadgeControllerSystemTests extends SpringBootIntegrationTestBase {
 
         uploadFile(createdEntry.publicId(), "rule/results/gtfs/success/report.json");
 
-        waitForEntryProcessingToFinish(createdEntry.publicId(), 10_000);
+        waitForEntryProcessingToFinish(createdEntry.publicId(), JOB_PROCESSING_MAX_WAIT_MS);
 
         messagingService.submitProcessingJob(job);
 
-        waitForEntryProcessingToFinish(createdEntry.publicId(), 10_000);
+        waitForEntryProcessingToFinish(createdEntry.publicId(), JOB_PROCESSING_MAX_WAIT_MS);
 
         stopServer();
 
@@ -291,7 +297,7 @@ class BadgeControllerSystemTests extends SpringBootIntegrationTestBase {
         uploadFile(createdEntry.publicId(), "rule/results/gtfs/warning/report.json");
         messagingService.submitProcessingJob(job);
 
-        waitForEntryProcessingToFinish(createdEntry.publicId(), 10_000);
+        waitForEntryProcessingToFinish(createdEntry.publicId(), JOB_PROCESSING_MAX_WAIT_MS);
 
         stopServer();
 
@@ -329,7 +335,7 @@ class BadgeControllerSystemTests extends SpringBootIntegrationTestBase {
 
         messagingService.submitProcessingJob(job);
 
-        waitForEntryProcessingToFinish(createdEntry.publicId(), 10_000);
+        waitForEntryProcessingToFinish(createdEntry.publicId(), JOB_PROCESSING_MAX_WAIT_MS);
 
         stopServer();
 
