@@ -9,6 +9,7 @@ import fi.digitraffic.tis.vaco.api.model.Resource;
 import fi.digitraffic.tis.vaco.api.model.queue.CreateEntryRequest;
 import fi.digitraffic.tis.vaco.configuration.VacoProperties;
 import fi.digitraffic.tis.vaco.entries.EntryService;
+import fi.digitraffic.tis.vaco.http.VacoHttpClient;
 import fi.digitraffic.tis.vaco.me.MeService;
 import fi.digitraffic.tis.vaco.packages.PackagesController;
 import fi.digitraffic.tis.vaco.queuehandler.mapper.EntryRequestMapper;
@@ -64,6 +65,9 @@ public class QueueController {
     @PostMapping(path = "")
     @JsonView(DataVisibility.Public.class)
     public ResponseEntity<Resource<Entry>> createQueueEntry(@Valid @RequestBody CreateEntryRequest createEntryRequest) {
+        if (createEntryRequest.credentials() != null && VacoHttpClient.isHttpScheme(createEntryRequest.url())) {
+            return Responses.badRequest("Credentials require an https:// URL. VACO does not send credentials over http://");
+        }
         Entry converted = entryRequestMapper.toEntry(createEntryRequest);
 
         return queueHandlerService.processQueueEntry(converted)

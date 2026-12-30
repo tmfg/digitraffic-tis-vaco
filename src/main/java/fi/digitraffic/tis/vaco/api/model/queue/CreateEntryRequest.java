@@ -53,7 +53,7 @@ public interface CreateEntryRequest {
     String context();
 
     @Nullable
-    @Schema(description = "Select one of the predefined credentials to apply for the data source of this entry.")
+    @Schema(description = "Select one of the predefined credentials to apply for the data source of this entry. Credentials require an https:// URL.")
     String credentials();
 
     @Value.Default

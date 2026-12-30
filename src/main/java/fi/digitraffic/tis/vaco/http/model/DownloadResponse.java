@@ -13,6 +13,7 @@ public interface DownloadResponse {
     enum Result {
         OK,
         NOT_MODIFIED,
-        FAILED_DOWNLOAD
+        FAILED_DOWNLOAD,
+        CREDENTIALS_REQUIRE_HTTPS
     }
 }
