@@ -128,4 +128,21 @@ test.describe.serial('VACO API with Trivore ID client credentials', () => {
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toContain('image/svg+xml');
   });
+
+  test('spec 5: a URL that cannot be downloaded gets 400', async () => {
+    const response = await api.post('queue', {
+      headers: authHeaders,
+      data: {
+        format: 'gtfs',
+        name: 'vaco-e2e-bad-url',
+        url: 'example.com/x.zip',
+        businessId: BUSINESS_ID,
+        validations: [{ name: 'gtfs.canonical' }],
+        sendNotifications: false,
+      },
+    });
+    expect(response.status()).toBe(400);
+    const body = (await response.json()) as { errors: string[] };
+    expect(body.errors.some((error) => error.startsWith("Field 'url'"))).toBe(true);
+  });
 });
