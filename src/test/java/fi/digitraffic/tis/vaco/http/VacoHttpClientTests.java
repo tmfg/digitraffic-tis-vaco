@@ -58,6 +58,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -177,6 +178,18 @@ class VacoHttpClientTests {
         vacoClient.downloadFile(Files.createTempFile(getClass().getSimpleName(), ".ignored"), url, httpEntry, null);
 
         assertThat(headersCaptor.getValue().containsKey("Authorization"), equalTo(false));
+    }
+
+    @Test
+    void rejectsNonDownloadableUrlBeforeCredentialsAndRequest() throws IOException {
+        ImmutableEntry badEntry = entry.withUrl("example.com/x.zip").withCredentials(credentials.publicId());
+        Path targetFilePath = Files.createTempFile(getClass().getSimpleName(), ".ignored");
+
+        assertThrows(IllegalArgumentException.class,
+            () -> vacoClient.downloadFile(targetFilePath, "example.com/x.zip", badEntry, null));
+
+        verify(httpClient, never()).get(any(String.class), any(Map.class));
+        verifyNoInteractions(credentialsService);
     }
 
     private void assertBlockedWarningNamesOnlyHost() {

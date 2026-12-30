@@ -1,5 +1,7 @@
 package fi.digitraffic.tis.vaco.api.model.queue;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import fi.digitraffic.tis.vaco.http.DownloadableUrl;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
@@ -19,7 +21,13 @@ public interface CreateEntryRequest {
     @Schema(description = "A meaningful name to identify submitted data. By default: data's file name.", example = "Waltti test")
     String name();
 
-    @Schema(description = "URL containing a downloadable zip with the input data ", example = "https://tvv.fra1.digitaloceanspaces.com/249.zip")
+    @DownloadableUrl
+    @JsonIgnore
+    default String getUrl() {
+        return url();
+    }
+
+    @Schema(description = "URL containing a downloadable zip with the input data. An http:// or https:// URL with a host, or the form //host/path, which VACO reads as https://host/path.", example = "https://tvv.fra1.digitaloceanspaces.com/249.zip")
     String url();
 
     @Nullable

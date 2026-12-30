@@ -70,6 +70,9 @@ public class VacoHttpClient {
                                                             String uri,
                                                             Entry entry,
                                                             Map<String, String> extraRequestHeaders) {
+        // throws IllegalArgumentException before any credentials lookup or request
+        URI parsedUri = FeedUrls.toDownloadableUri(uri);
+
         logger.info("Downloading {}/{} to {} (eTag {})", entry.publicId(), uri, targetFilePath, entry.etag());
 
         Map<String, String> requestHeaders = new HashMap<>();
@@ -95,10 +98,10 @@ public class VacoHttpClient {
             ? addAuthorizationHeader(entry.credentials())
             : addAuthorizationHeaderAutomatically(entry.businessId(), uri, entry);
 
-        if (credentialHeaders.containsKey("Authorization") && isHttpScheme(uri)) {
+        if (credentialHeaders.containsKey("Authorization") && "http".equalsIgnoreCase(parsedUri.getScheme())) {
             // never send credentials over an unencrypted connection: the server may redirect to https, and the
             // JDK drops the Authorization header on a scheme change
-            logger.warn("Refusing to send credentials of entry {} to host {} over http", entry.publicId(), hostOf(uri));
+            logger.warn("Refusing to send credentials of entry {} to host {} over http", entry.publicId(), parsedUri.getHost());
             return CompletableFuture.completedFuture(ImmutableDownloadResponse.builder()
                 .result(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS)
                 .build());
@@ -109,23 +112,11 @@ public class VacoHttpClient {
     }
 
     /**
-     * Tells whether the URI scheme is {@code http}, compared case-insensitively. A URI without scheme is not.
+     * Tells whether the URL scheme is {@code http}, compared case-insensitively. The URL must be downloadable, see
+     * {@link FeedUrls#toDownloadableUri(String)}.
      */
     public static boolean isHttpScheme(String uri) {
-        try {
-            return "http".equalsIgnoreCase(URI.create(uri.trim()).getScheme());
-        } catch (IllegalArgumentException _) {
-            return uri.trim().regionMatches(true, 0, "http://", 0, 7);
-        }
-    }
-
-    private static String hostOf(String uri) {
-        try {
-            String host = URI.create(uri.trim()).getHost();
-            return host != null ? host : "unknown";
-        } catch (IllegalArgumentException _) {
-            return "unknown";
-        }
+        return "http".equalsIgnoreCase(FeedUrls.toDownloadableUri(uri).getScheme());
     }
 
     /**

@@ -266,6 +266,30 @@ class DownloadRuleTests {
         verify(taskService).markStatus(entry, dlTask, Status.FAILED);
     }
 
+    @Test
+    void failsGbfsTaskWhenSubFeedUrlIsNotDownloadable() throws URISyntaxException {
+        ImmutableEntry.Builder entryBuilder = TestObjects.anEntry(TransitDataFormat.GBFS.fieldName());
+        Task dlTask = ImmutableTask.of(DownloadRule.PREPARE_DOWNLOAD_TASK, -1).withId(5000000L).withPublicId(NanoIdUtils.randomNanoId());
+        Entry entry = entryBuilder.addTasks(dlTask).build();
+        DownloadResponse discovery = ImmutableDownloadResponse.builder()
+            .body(resolveTestFile("lahti_gbfs/gbfs.json"))
+            .result(DownloadResponse.Result.OK)
+            .build();
+
+        given(taskService.findTask(entry.publicId(), DownloadRule.PREPARE_DOWNLOAD_TASK)).willReturn(Optional.of(dlTask));
+        given(taskService.trackTask(entry, dlTask, ProcessingState.START)).willReturn(dlTask);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(httpClient.downloadFile(any(Path.class), any(String.class), eq(entry), eq(null)))
+            .willAnswer(a -> CompletableFuture.completedFuture(discovery))
+            .willThrow(new IllegalArgumentException("URL must have a host"));
+        given(taskService.markStatus(entry, dlTask, Status.FAILED)).willReturn(dlTask);
+
+        ResultMessage result = rule.execute(entry).join();
+
+        assertThat(result.uploadedFiles().isEmpty(), equalTo(true));
+        verify(taskService).markStatus(entry, dlTask, Status.FAILED);
+    }
+
     @NotNull
     private static Path resolveTestFile(String testFile) throws URISyntaxException {
         return Path.of(Thread.currentThread().getContextClassLoader().getResource("public/testfiles/" + testFile).toURI());
