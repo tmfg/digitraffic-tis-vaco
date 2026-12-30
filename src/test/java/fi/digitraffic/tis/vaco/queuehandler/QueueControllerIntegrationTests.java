@@ -169,7 +169,7 @@ class QueueControllerIntegrationTests extends SpringBootIntegrationTestBase {
             .andExpect(status().isBadRequest())
             .andReturn();
 
-        assertThat(response.getResponse().getContentAsString().contains("https://"), equalTo(true));
+        assertThat(response.getResponse().getContentAsString().contains("Field 'url' credentials require an https:// URL"), equalTo(true));
         assertThat("No entry is created", fetchEntries(request.businessId(), null, "http-with-credentials").size(), equalTo(0));
     }
 

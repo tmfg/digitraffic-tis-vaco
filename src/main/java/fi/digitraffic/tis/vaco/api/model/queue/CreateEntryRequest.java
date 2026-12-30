@@ -1,8 +1,8 @@
 package fi.digitraffic.tis.vaco.api.model.queue;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import fi.digitraffic.tis.vaco.http.CredentialsRequireHttps;
 import fi.digitraffic.tis.vaco.http.DownloadableUrl;
-import fi.digitraffic.tis.vaco.http.FeedUrls;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
@@ -13,6 +13,7 @@ import org.immutables.value.Value;
 import java.util.List;
 
 @Value.Immutable
+@CredentialsRequireHttps
 @JsonSerialize(as = ImmutableCreateEntryRequest.class)
 @JsonDeserialize(as = ImmutableCreateEntryRequest.class)
 public interface CreateEntryRequest {
@@ -64,14 +65,6 @@ public interface CreateEntryRequest {
     @Nullable
     @Schema(description = "Select one of the predefined credentials to apply for the data source of this entry. Credentials require an https:// URL.")
     String credentials();
-
-    /**
-     * Tells whether the credentials would go to an {@code http} URL. Expects a URL that passed
-     * {@link DownloadableUrl}.
-     */
-    default boolean sendsCredentialsOverHttp() {
-        return credentials() != null && "http".equalsIgnoreCase(FeedUrls.toDownloadableUri(url()).getScheme());
-    }
 
     @Value.Default
     default boolean sendNotifications() { return true; }

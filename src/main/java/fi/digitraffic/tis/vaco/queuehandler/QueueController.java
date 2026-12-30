@@ -64,9 +64,6 @@ public class QueueController {
     @PostMapping(path = "")
     @JsonView(DataVisibility.Public.class)
     public ResponseEntity<Resource<Entry>> createQueueEntry(@Valid @RequestBody CreateEntryRequest createEntryRequest) {
-        if (createEntryRequest.sendsCredentialsOverHttp()) {
-            return Responses.badRequest("Credentials require an https:// URL. VACO does not send credentials over http://");
-        }
         Entry converted = entryRequestMapper.toEntry(createEntryRequest);
 
         return queueHandlerService.processQueueEntry(converted)
