@@ -112,14 +112,6 @@ public class VacoHttpClient {
     }
 
     /**
-     * Tells whether the URL scheme is {@code http}, compared case-insensitively. The URL must be downloadable, see
-     * {@link FeedUrls#toDownloadableUri(String)}.
-     */
-    public static boolean isHttpScheme(String uri) {
-        return "http".equalsIgnoreCase(FeedUrls.toDownloadableUri(uri).getScheme());
-    }
-
-    /**
      * Downloads a file without entry credentials or ETag handling, limited to {@code maxBytes} (inclusive). If the
      * body is larger, the returned future completes exceptionally with a {@link RuleExecutionException} and the target
      * file may be left partly written, so the caller must clean it up.
