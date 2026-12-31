@@ -164,6 +164,78 @@ class QueueControllerIntegrationTests extends SpringBootIntegrationTestBase {
             .andReturn();
     }
 
+    @Test
+    void rejectsHttpUrlWithCredentials() throws Exception {
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest()
+            .name("http-with-credentials")
+            .url("http://example.fi/feed.zip")
+            .credentials("some-credentials-id")
+            .build();
+        authenticateAsFintrafficMember(request.businessId());
+
+        MvcResult response = apiCall(post("/queue").content(toJson(request)))
+            .andExpect(status().isBadRequest())
+            .andReturn();
+
+        assertThat(response.getResponse().getContentAsString().contains("Field 'url' credentials require an https:// URL"), equalTo(true));
+        assertThat("No entry is created", fetchEntries(request.businessId(), null, "http-with-credentials").size(), equalTo(0));
+    }
+
+    @Test
+    void acceptsHttpUrlWithoutCredentials() throws Exception {
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest()
+            .name("http-without-credentials")
+            .url("http://example.fi/feed.zip")
+            .build();
+        authenticateAsFintrafficMember(request.businessId());
+
+        apiCall(post("/queue").content(toJson(request)))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void rejectsUrlWithoutSchemeAndHost() throws Exception {
+        assertUrlRejected("url-without-scheme", "example.com/x.zip");
+    }
+
+    @Test
+    void rejectsUrlWithUnsupportedScheme() throws Exception {
+        assertUrlRejected("url-with-ftp", "ftp://example.com/x.zip");
+    }
+
+    @Test
+    void acceptsPreEncodedUrl() throws Exception {
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest()
+            .name("pre-encoded-url")
+            .url("https://example.org/keep%2f/?foo=%2fthis-is-on-purpose")
+            .build();
+        authenticateAsFintrafficMember(request.businessId());
+
+        apiCall(post("/queue").content(toJson(request)))
+            .andExpect(status().isOk());
+    }
+
+    private void assertUrlRejected(String name, String url) throws Exception {
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest()
+            .name(name)
+            .url(url)
+            .build();
+        authenticateAsFintrafficMember(request.businessId());
+
+        MvcResult response = apiCall(post("/queue").content(toJson(request)))
+            .andExpect(status().isBadRequest())
+            .andReturn();
+
+        assertThat(response.getResponse().getContentAsString().contains("Field 'url'"), equalTo(true));
+        assertThat("No entry is created", fetchEntries(request.businessId(), null, name).size(), equalTo(0));
+    }
+
+    private void authenticateAsFintrafficMember(String businessId) {
+        String oid = "Http Credentials User";
+        SecurityContextHolder.getContext().setAuthentication(TestObjects.jwtAuthenticationToken(oid));
+        injectAuthOverrides(oid, asFintrafficIdGroup(companyHierarchyService.findByBusinessId(businessId).get()));
+    }
+
     @AfterEach
     void tearDown() {
         entryService.findAllByBusinessId(TestConstants.FINTRAFFIC_BUSINESS_ID)

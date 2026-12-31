@@ -55,8 +55,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -117,6 +119,90 @@ class VacoHttpClientTests {
 
         assertThat(r.isDone(), equalTo(true));
         assertThat(r.get().body().isEmpty(), equalTo(true));
+    }
+
+    @Test
+    void doesNotSendNamedCredentialsOverHttp() throws IOException, ExecutionException, InterruptedException {
+        String url = "http://example.org/feed/path.zip?token=secret-query";
+        ImmutableEntry httpEntry = entry.withUrl(url).withCredentials(credentials.publicId());
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(credentialsService.findByPublicId(credentials.publicId())).willReturn(Optional.of(credentials));
+
+        Path targetFilePath = Files.createTempFile(getClass().getSimpleName(), ".ignored");
+
+        CompletableFuture<DownloadResponse> r = vacoClient.downloadFile(targetFilePath, url, httpEntry, null);
+
+        assertThat(r.get().result(), equalTo(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS));
+        verify(httpClient, never()).get(any(String.class), any(Map.class));
+        assertBlockedWarningNamesOnlyHost();
+    }
+
+    @Test
+    void doesNotSendMatchedCredentialsOverHttp() throws IOException, ExecutionException, InterruptedException {
+        String url = "HTTP://example.org/feed.zip";
+        ImmutableEntry httpEntry = entry.withUrl(url);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(credentialsService.findMatchingCredentials(httpEntry.businessId(), url)).willReturn(Optional.of(credentials));
+        given(credentialsService.findCredentialsRecordByPublicId(credentials.publicId())).willReturn(Optional.empty());
+
+        Path targetFilePath = Files.createTempFile(getClass().getSimpleName(), ".ignored");
+
+        CompletableFuture<DownloadResponse> r = vacoClient.downloadFile(targetFilePath, url, httpEntry, null);
+
+        assertThat(r.get().result(), equalTo(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS));
+        verify(httpClient, never()).get(any(String.class), any(Map.class));
+    }
+
+    @Test
+    void sendsNamedCredentialsOverHttps() throws IOException {
+        String url = "https://example.org/feed.zip";
+        ImmutableEntry httpsEntry = entry.withUrl(url).withCredentials(credentials.publicId());
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(credentialsService.findByPublicId(credentials.publicId())).willReturn(Optional.of(credentials));
+        when(httpClient.get(eq(url), headersCaptor.capture())).thenThrow(new HttpClientException("simulated http client error"));
+
+        vacoClient.downloadFile(Files.createTempFile(getClass().getSimpleName(), ".ignored"), url, httpsEntry, null);
+
+        String expected = "Basic " + Base64.getEncoder().encodeToString("userId:password".getBytes(StandardCharsets.UTF_8));
+        assertThat(headersCaptor.getValue().get("Authorization"), equalTo(expected));
+    }
+
+    @Test
+    void sendsNoAuthorizationOverHttpWithoutCredentials() throws IOException {
+        String url = "http://example.org/feed.zip";
+        ImmutableEntry httpEntry = entry.withUrl(url);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(credentialsService.findMatchingCredentials(httpEntry.businessId(), url)).willReturn(Optional.empty());
+        when(httpClient.get(eq(url), headersCaptor.capture())).thenThrow(new HttpClientException("simulated http client error"));
+
+        vacoClient.downloadFile(Files.createTempFile(getClass().getSimpleName(), ".ignored"), url, httpEntry, null);
+
+        assertThat(headersCaptor.getValue().containsKey("Authorization"), equalTo(false));
+    }
+
+    @Test
+    void rejectsNonDownloadableUrlBeforeCredentialsAndRequest() throws IOException {
+        ImmutableEntry badEntry = entry.withUrl("example.com/x.zip").withCredentials(credentials.publicId());
+        Path targetFilePath = Files.createTempFile(getClass().getSimpleName(), ".ignored");
+
+        assertThrows(IllegalArgumentException.class,
+            () -> vacoClient.downloadFile(targetFilePath, "example.com/x.zip", badEntry, null));
+
+        verify(httpClient, never()).get(any(String.class), any(Map.class));
+        verifyNoInteractions(credentialsService);
+    }
+
+    private void assertBlockedWarningNamesOnlyHost() {
+        List<ILoggingEvent> warnings = logAppender.list.stream()
+            .filter(e -> e.getLevel() == Level.WARN)
+            .toList();
+        assertThat(warnings.size(), equalTo(1));
+        String message = warnings.getFirst().getFormattedMessage();
+        assertThat(message.contains("example.org"), equalTo(true));
+        assertThat(message.contains(entry.publicId()), equalTo(true));
+        assertThat(message.contains("secret-query"), equalTo(false));
+        assertThat(message.contains("/feed/path.zip"), equalTo(false));
+        assertThat(message.contains("password"), equalTo(false));
     }
 
     @Test

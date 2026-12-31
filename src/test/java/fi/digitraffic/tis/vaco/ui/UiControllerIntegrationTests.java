@@ -407,6 +407,41 @@ class UiControllerIntegrationTests extends SpringBootIntegrationTestBase {
     }
 
     @Test
+    void rejectsNonDownloadableUrlOnUiQueue() throws Exception {
+        signInAsAdmin();
+        String name = "ui-url-without-host-" + UUID.randomUUID();
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest()
+            .name(name)
+            .url("https:///x.zip")
+            .build();
+
+        apiCall(post("/ui/queue").content(toJson(request)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath(FIRST_ERROR, startsWith("Field 'url'")));
+
+        Integer stored = jdbc.queryForObject("SELECT count(*) FROM entry WHERE name = ?", Integer.class, name);
+        assertThat("No entry is created", stored, equalTo(0));
+    }
+
+    @Test
+    void rejectsHttpUrlWithCredentialsOnUiQueue() throws Exception {
+        signInAsAdmin();
+        String name = "ui-http-with-credentials-" + UUID.randomUUID();
+        CreateEntryRequest request = TestObjects.aValidationEntryRequest()
+            .name(name)
+            .url("http://example.fi/feed.zip")
+            .credentials("some-credentials-id")
+            .build();
+
+        apiCall(post("/ui/queue").content(toJson(request)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath(FIRST_ERROR, startsWith("Field 'url' credentials require an https:// URL")));
+
+        Integer stored = jdbc.queryForObject("SELECT count(*) FROM entry WHERE name = ?", Integer.class, name);
+        assertThat("No entry is created", stored, equalTo(0));
+    }
+
+    @Test
     void rerunDropsMetadataAndNotificationEmails() throws Exception {
         JsonNode created = createEntryAsAdmin(aRichEntryRequest(null).build());
         String storedId = created.get(PUBLIC_ID).stringValue();

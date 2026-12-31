@@ -103,6 +103,14 @@ public class HttpClient {
 
     @VisibleForTesting
     protected URI toUri(String uri) {
+        return toUri(uri, configuration.defaultScheme());
+    }
+
+    /**
+     * Parses a URI string, adds the default scheme when it has none, and treats the string as pre-encoded.
+     * Fails with {@link HttpClientException} when the string is not a valid URI.
+     */
+    public static URI toUri(String uri, String defaultScheme) {
         // XXX: It's 2024 and Java still doesn't have a native URI builder, and options are all frameworky
         URI uriObj = null;
         try {
@@ -112,7 +120,7 @@ public class HttpClient {
         }
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(uri);
         if (uriObj.getScheme() == null) {
-            builder.scheme(configuration.defaultScheme());
+            builder.scheme(defaultScheme);
         }
         // Treat provided URIs as pre-encoded. See tests for more details.
         return builder.build(true).toUri();

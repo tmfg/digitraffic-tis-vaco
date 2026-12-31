@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -69,6 +70,9 @@ public class VacoHttpClient {
                                                             String uri,
                                                             Entry entry,
                                                             Map<String, String> extraRequestHeaders) {
+        // throws IllegalArgumentException before any credentials lookup or request
+        URI parsedUri = FeedUrls.toDownloadableUri(uri);
+
         logger.info("Downloading {}/{} to {} (eTag {})", entry.publicId(), uri, targetFilePath, entry.etag());
 
         Map<String, String> requestHeaders = new HashMap<>();
@@ -90,11 +94,19 @@ public class VacoHttpClient {
             });
         }
 
-        if (entry.credentials() != null) {
-            requestHeaders.putAll(addAuthorizationHeader(entry.credentials()));
-        } else {
-            requestHeaders.putAll(addAuthorizationHeaderAutomatically(entry.businessId(), uri, entry));
+        Map<String, String> credentialHeaders = entry.credentials() != null
+            ? addAuthorizationHeader(entry.credentials())
+            : addAuthorizationHeaderAutomatically(entry.businessId(), uri, entry);
+
+        if (credentialHeaders.containsKey("Authorization") && "http".equalsIgnoreCase(parsedUri.getScheme())) {
+            // never send credentials over an unencrypted connection: the server may redirect to https, and the
+            // JDK drops the Authorization header on a scheme change
+            logger.warn("Refusing to send credentials of entry {} to host {} over http", entry.publicId(), parsedUri.getHost());
+            return CompletableFuture.completedFuture(ImmutableDownloadResponse.builder()
+                .result(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS)
+                .build());
         }
+        requestHeaders.putAll(credentialHeaders);
 
         return executeDownload(targetFilePath, uri, requestHeaders, NO_SIZE_LIMIT);
     }

@@ -14,6 +14,8 @@ import fi.digitraffic.tis.vaco.entries.EntryService;
 import fi.digitraffic.tis.vaco.entries.model.Status;
 import fi.digitraffic.tis.vaco.featureflags.FeatureFlagsService;
 import fi.digitraffic.tis.vaco.findings.FindingService;
+import fi.digitraffic.tis.vaco.findings.model.Finding;
+import fi.digitraffic.tis.vaco.findings.model.FindingSeverity;
 import fi.digitraffic.tis.vaco.http.VacoHttpClient;
 import fi.digitraffic.tis.vaco.http.model.DownloadResponse;
 import fi.digitraffic.tis.vaco.http.model.ImmutableDownloadResponse;
@@ -202,6 +204,90 @@ class DownloadRuleTests {
         assertThat(result.uploadedFiles().isEmpty(), equalTo(true));
         verify(taskService).markStatus(entry, dlTask, Status.FAILED);
         verify(taskService, never()).trackTask(entry, dlTask, ProcessingState.COMPLETE);
+    }
+
+    @Captor
+    private ArgumentCaptor<Finding> findingCaptor;
+
+    @Test
+    void failsTaskWithFindingWhenCredentialsRequireHttps() {
+        ImmutableEntry.Builder entryBuilder = TestObjects.anEntry(TransitDataFormat.GTFS.fieldName());
+        Task dlTask = ImmutableTask.of(DownloadRule.PREPARE_DOWNLOAD_TASK, -1).withId(5000000L).withPublicId(NanoIdUtils.randomNanoId());
+        Entry entry = entryBuilder.addTasks(dlTask).build();
+        DownloadResponse blocked = ImmutableDownloadResponse.builder().result(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS).build();
+
+        given(taskService.findTask(entry.publicId(), DownloadRule.PREPARE_DOWNLOAD_TASK)).willReturn(Optional.of(dlTask));
+        given(taskService.trackTask(entry, dlTask, ProcessingState.START)).willReturn(dlTask);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(httpClient.downloadFile(any(Path.class), eq(entry.url()), eq(entry), eq(null)))
+            .willReturn(CompletableFuture.completedFuture(blocked));
+        given(taskService.markStatus(entry, dlTask, Status.FAILED)).willReturn(dlTask);
+
+        ResultMessage result = rule.execute(entry).join();
+
+        assertThat(result.uploadedFiles().isEmpty(), equalTo(true));
+        verify(findingService).reportFinding(findingCaptor.capture());
+        assertThat(findingCaptor.getValue().message(), equalTo("CREDENTIALS_REQUIRE_HTTPS"));
+        assertThat(findingCaptor.getValue().severity(), equalTo(FindingSeverity.ERROR));
+        verify(taskService).markStatus(entry, dlTask, Status.FAILED);
+        verify(taskService, never()).markStatus(entry, dlTask, Status.CANCELLED);
+    }
+
+    @Test
+    void failsGbfsTaskWithFindingWhenSubFeedCredentialsRequireHttps() throws URISyntaxException {
+        ImmutableEntry.Builder entryBuilder = TestObjects.anEntry(TransitDataFormat.GBFS.fieldName());
+        Task dlTask = ImmutableTask.of(DownloadRule.PREPARE_DOWNLOAD_TASK, -1).withId(5000000L).withPublicId(NanoIdUtils.randomNanoId());
+        Entry entry = entryBuilder.addTasks(dlTask).build();
+        DownloadResponse discovery = ImmutableDownloadResponse.builder()
+            .body(resolveTestFile("lahti_gbfs/gbfs.json"))
+            .result(DownloadResponse.Result.OK)
+            .build();
+        DownloadResponse blocked = ImmutableDownloadResponse.builder().result(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS).build();
+
+        given(taskService.findTask(entry.publicId(), DownloadRule.PREPARE_DOWNLOAD_TASK)).willReturn(Optional.of(dlTask));
+        given(taskService.trackTask(entry, dlTask, ProcessingState.START)).willReturn(dlTask);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(httpClient.downloadFile(any(Path.class), any(String.class), eq(entry), eq(null)))
+            .willAnswer(a -> CompletableFuture.completedFuture(discovery))
+            .willAnswer(a -> CompletableFuture.completedFuture(blocked))
+            .willAnswer(a -> {
+                String path = a.getArgument(1).toString();
+                path = path.substring(path.lastIndexOf("/") + 1);
+                Files.copy(resolveTestFile("lahti_gbfs/" + path), (Path) a.getArgument(0));
+                return CompletableFuture.completedFuture(ImmutableDownloadResponse.builder().body((Path) a.getArgument(0)).result(DownloadResponse.Result.OK).build());
+            });
+        given(taskService.markStatus(entry, dlTask, Status.FAILED)).willReturn(dlTask);
+
+        ResultMessage result = rule.execute(entry).join();
+
+        assertThat(result.uploadedFiles().isEmpty(), equalTo(true));
+        verify(findingService).reportFinding(findingCaptor.capture());
+        assertThat(findingCaptor.getValue().message(), equalTo("CREDENTIALS_REQUIRE_HTTPS"));
+        verify(taskService).markStatus(entry, dlTask, Status.FAILED);
+    }
+
+    @Test
+    void failsGbfsTaskWhenSubFeedUrlIsNotDownloadable() throws URISyntaxException {
+        ImmutableEntry.Builder entryBuilder = TestObjects.anEntry(TransitDataFormat.GBFS.fieldName());
+        Task dlTask = ImmutableTask.of(DownloadRule.PREPARE_DOWNLOAD_TASK, -1).withId(5000000L).withPublicId(NanoIdUtils.randomNanoId());
+        Entry entry = entryBuilder.addTasks(dlTask).build();
+        DownloadResponse discovery = ImmutableDownloadResponse.builder()
+            .body(resolveTestFile("lahti_gbfs/gbfs.json"))
+            .result(DownloadResponse.Result.OK)
+            .build();
+
+        given(taskService.findTask(entry.publicId(), DownloadRule.PREPARE_DOWNLOAD_TASK)).willReturn(Optional.of(dlTask));
+        given(taskService.trackTask(entry, dlTask, ProcessingState.START)).willReturn(dlTask);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(httpClient.downloadFile(any(Path.class), any(String.class), eq(entry), eq(null)))
+            .willAnswer(a -> CompletableFuture.completedFuture(discovery))
+            .willThrow(new IllegalArgumentException("URL must have a host"));
+        given(taskService.markStatus(entry, dlTask, Status.FAILED)).willReturn(dlTask);
+
+        ResultMessage result = rule.execute(entry).join();
+
+        assertThat(result.uploadedFiles().isEmpty(), equalTo(true));
+        verify(taskService).markStatus(entry, dlTask, Status.FAILED);
     }
 
     @NotNull

@@ -149,7 +149,7 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
             if (TransitDataFormat.GBFS.fieldName().equalsIgnoreCase(entry.format())) {
                 // GBFS feed is a directive pointing out to more files, so need to download them all separately and build a ZIP
                 feedData = downloadFile(entry, tracked, tempDirPath, "json", null)
-                    .thenCompose(downloadGbfsDiscovery(entry, tempDirPath));
+                    .thenCompose(downloadGbfsDiscovery(entry, tracked, tempDirPath));
             } else if (TransitDataFormat.SSIM.fieldName().equalsIgnoreCase(entry.format())) {
                 // We only support a single SSIM dataset from Finavia:
                 if (!FinaviaApi.isEntryUrlFinaviaSSIMEndpoint(entry.url())) {
@@ -190,6 +190,20 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
             if (downloadResponse.result().equals(DownloadResponse.Result.NOT_MODIFIED)) {
                 Optional<Finding> finding = createFinding(entry, task, downloadResponse.result());
                 finding.ifPresent(findingService::reportFinding);
+            }
+            return failOnBlockedCredentials(entry, task).apply(downloadResponse);
+        };
+    }
+
+    /**
+     * Reports an error finding and fails the task when VACO blocks a download because the entry has credentials and
+     * an http URL.
+     */
+    private Function<DownloadResponse, DownloadResponse> failOnBlockedCredentials(Entry entry, Task task) {
+        return downloadResponse -> {
+            if (downloadResponse.result().equals(DownloadResponse.Result.CREDENTIALS_REQUIRE_HTTPS)) {
+                createFinding(entry, task, downloadResponse.result()).ifPresent(findingService::reportFinding);
+                throw new RuleExecutionException("VACO refused to download entry " + entry.publicId() + ": credentials require an https:// URL");
             }
             return downloadResponse;
         };
@@ -237,7 +251,7 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
         }
     }
 
-    private Function<DownloadResponse, CompletionStage<Optional<Path>>> downloadGbfsDiscovery(Entry entry, Path tempDirPath) {
+    private Function<DownloadResponse, CompletionStage<Optional<Path>>> downloadGbfsDiscovery(Entry entry, Task tracked, Path tempDirPath) {
         return discoveryFile -> {
             if (discoveryFile.body().isPresent()) {
                 try {
@@ -248,7 +262,8 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
                         .flatten(Function.identity())
                         .map(feed -> httpClient.downloadFile(
                             TempFiles.getTaskTempFile(discoveryDir, feed.name() + ".json"),
-                            feed.url(), entry, null))
+                            feed.url(), entry, null)
+                            .thenApply(failOnBlockedCredentials(entry, tracked)))
                         .filter(Objects::nonNull)
                         .toList();
 
