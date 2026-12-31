@@ -13,6 +13,7 @@ import fi.digitraffic.tis.vaco.process.TaskService;
 import fi.digitraffic.tis.vaco.process.model.Task;
 import fi.digitraffic.tis.vaco.queuehandler.model.Entry;
 import fi.digitraffic.tis.vaco.rules.internal.DownloadRule;
+import fi.digitraffic.tis.vaco.rules.internal.SsimSupplementaryDataRule;
 import fi.digitraffic.tis.vaco.rules.internal.StopsAndQuaysRule;
 import fi.digitraffic.tis.vaco.ruleset.RulesetService;
 import fi.digitraffic.tis.vaco.ruleset.model.RulesetType;
@@ -39,6 +40,7 @@ public class DelegationJobQueueSqsListener extends SqsListenerBase<ImmutableDele
     // internal tasks are direct dependencies
     private final DownloadRule downloadRule;
     private final StopsAndQuaysRule stopsAndQuaysRule;
+    private final SsimSupplementaryDataRule ssimSupplementaryDataRule;
     private final EntryService entryService;
 
     public DelegationJobQueueSqsListener(MessagingService messagingService,
@@ -48,7 +50,8 @@ public class DelegationJobQueueSqsListener extends SqsListenerBase<ImmutableDele
                                          StopsAndQuaysRule stopsAndQuaysRule,
                                          EntryService entryService,
                                          RulesetSubmissionService rulesetSubmissionService,
-                                         NotificationsService notificationsService) {
+                                         NotificationsService notificationsService,
+                                         SsimSupplementaryDataRule ssimSupplementaryDataRule) {
         super((message, stats) -> messagingService.submitProcessingJob(message.withRetryStatistics(stats)));
         this.messagingService = Objects.requireNonNull(messagingService);
         this.taskService = Objects.requireNonNull(taskService);
@@ -58,6 +61,7 @@ public class DelegationJobQueueSqsListener extends SqsListenerBase<ImmutableDele
         this.entryService = Objects.requireNonNull(entryService);
         this.rulesetSubmissionService = Objects.requireNonNull(rulesetSubmissionService);
         this.notificationsService = Objects.requireNonNull(notificationsService);
+        this.ssimSupplementaryDataRule = Objects.requireNonNull(ssimSupplementaryDataRule);
     }
 
     @SqsListener(QueueNames.VACO_JOBS)
@@ -88,6 +92,9 @@ public class DelegationJobQueueSqsListener extends SqsListenerBase<ImmutableDele
                 } else if (name.equals(StopsAndQuaysRule.PREPARE_STOPS_AND_QUAYS_TASK)) {
                     logger.debug("Internal rule {} detected for entryId {}, delegating...", name, entry.publicId());
                     messagingService.sendMessage(QueueNames.VACO_RULES_RESULTS, stopsAndQuaysRule.execute(entry).join());
+                } else if (name.equals(SsimSupplementaryDataRule.PREPARE_SSIM_SUPPLEMENTARY_DATA_TASK)) {
+                    logger.debug("Internal rule {} detected for entryId {}, delegating...", name, entry.publicId());
+                    messagingService.sendMessage(QueueNames.VACO_RULES_RESULTS, ssimSupplementaryDataRule.execute(entry).join());
                 } else if (knownExternalRules.contains(name)) {
                     logger.debug("External rule {} detected for entryId {}, submitting to processing queue...", name, entry.publicId());
                     submitExternalRule(task, entry);

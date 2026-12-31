@@ -61,7 +61,10 @@ public class InternalRuleResultProcessor extends RuleResultProcessor implements 
                 task,
                 "result",
                 dlFile.toString()));
-            taskService.markStatus(entry, task, Status.SUCCESS);
+            // keep FAILED set by the rule itself (e.g. failed download)
+            if (!Status.FAILED.equals(task.status())) {
+                taskService.markStatus(entry, task, Status.SUCCESS);
+            }
             taskService.trackTask(entry, task, ProcessingState.COMPLETE);
             return true;
         }

@@ -22,6 +22,7 @@ Authorization: Bearer {{tis_token}}
   "businessId": "2302570-2",
   "etag": "",
   "name": "SSIM validation / conversion",
+  "context": "001/001",
   "validations": [
     {
       "name": "ssim.fintraffic",
@@ -31,13 +32,6 @@ Authorization: Bearer {{tis_token}}
   "conversions": [
     {
       "name": "ssim2netex.fintraffic"
-    },
-    {
-      "name": "netex2gtfs.entur",
-      "config": {
-        "codespace": "FVN",
-        "stopsOnly": false
-      }
     }
   ],
   "metadata": {}

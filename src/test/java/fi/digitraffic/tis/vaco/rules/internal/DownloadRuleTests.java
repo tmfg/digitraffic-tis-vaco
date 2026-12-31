@@ -204,6 +204,26 @@ class DownloadRuleTests {
         verify(taskService, never()).trackTask(entry, dlTask, ProcessingState.COMPLETE);
     }
 
+    @Test
+    void marksTaskFailedWhenDownloadReturnsFailedDownload() {
+        ImmutableEntry.Builder entryBuilder = TestObjects.anEntry(TransitDataFormat.GTFS.fieldName());
+        Task dlTask = ImmutableTask.of(DownloadRule.PREPARE_DOWNLOAD_TASK, -1).withId(5000000L).withPublicId(NanoIdUtils.randomNanoId());
+        Entry entry = entryBuilder.addTasks(dlTask).build();
+
+        given(taskService.findTask(entry.publicId(), DownloadRule.PREPARE_DOWNLOAD_TASK)).willReturn(Optional.of(dlTask));
+        given(taskService.trackTask(entry, dlTask, ProcessingState.START)).willReturn(dlTask);
+        given(featureFlagsService.isFeatureFlagEnabled("tasks.prepareDownload.skipDownloadOnStaleETag")).willReturn(true);
+        given(httpClient.downloadFile(any(Path.class), eq(entry.url()), eq(entry), eq(null)))
+            .willReturn(CompletableFuture.completedFuture(
+                ImmutableDownloadResponse.builder().result(DownloadResponse.Result.FAILED_DOWNLOAD).build()));
+        given(taskService.markStatus(entry, dlTask, Status.FAILED)).willReturn(dlTask);
+
+        ResultMessage result = rule.execute(entry).join();
+
+        assertThat(result.uploadedFiles().isEmpty(), equalTo(true));
+        verify(taskService).markStatus(entry, dlTask, Status.FAILED);
+    }
+
     @NotNull
     private static Path resolveTestFile(String testFile) throws URISyntaxException {
         return Path.of(Thread.currentThread().getContextClassLoader().getResource("public/testfiles/" + testFile).toURI());

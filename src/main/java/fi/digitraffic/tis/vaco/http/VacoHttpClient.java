@@ -134,10 +134,13 @@ public class VacoHttpClient {
                 try (InputStream body = response.body()) {
                     if (response.statusCode() == 304) {
                         return resp.result(DownloadResponse.Result.NOT_MODIFIED).build();
-                    } else {
-                        copyWithSizeLimit(body, targetFilePath, maxBytes);
-                        return resp.result(DownloadResponse.Result.OK).body(targetFilePath).build();
                     }
+                    // the body is kept even for failed downloads so that callers can still package it
+                    copyWithSizeLimit(body, targetFilePath, maxBytes);
+                    DownloadResponse.Result result = response.statusCode() == 200
+                        ? DownloadResponse.Result.OK
+                        : DownloadResponse.Result.FAILED_DOWNLOAD;
+                    return resp.result(result).body(targetFilePath).build();
                 } catch (IOException e) {
                     throw new RuleExecutionException("Failed to write download stream of " + uri + " into file " + targetFilePath, e);
                 }
