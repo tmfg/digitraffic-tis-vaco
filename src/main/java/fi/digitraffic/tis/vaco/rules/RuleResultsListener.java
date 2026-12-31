@@ -1,5 +1,6 @@
 package fi.digitraffic.tis.vaco.rules;
 
+import fi.digitraffic.tis.vaco.rules.internal.SsimSupplementaryDataRule;
 import fi.digitraffic.tis.vaco.rules.results.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -216,6 +217,7 @@ public class RuleResultsListener extends SqsListener {
             return switch (resultMessage.ruleName()) {
                 case DownloadRule.PREPARE_DOWNLOAD_TASK -> processDownloadRuleResults(resultMessage);
                 case StopsAndQuaysRule.PREPARE_STOPS_AND_QUAYS_TASK -> processStopsAndQuaysResults(resultMessage);
+                case SsimSupplementaryDataRule.PREPARE_SSIM_SUPPLEMENTARY_DATA_TASK -> processSsimSupplementaryDataResults(resultMessage);
                 case RuleName.NETEX_ENTUR -> processResultFromNetexEntur(resultMessage);
                 case RuleName.GTFS_CANONICAL -> processResultFromGtfsCanonical(resultMessage);
                 case RuleName.NETEX2GTFS_ENTUR -> processNetex2GtfsEntur(resultMessage);
@@ -250,6 +252,10 @@ public class RuleResultsListener extends SqsListener {
 
     private boolean processStopsAndQuaysResults(ResultMessage resultMessage) {
         return processRule(StopsAndQuaysRule.PREPARE_STOPS_AND_QUAYS_TASK, resultMessage, internalRuleResultProcessor);
+    }
+
+    private boolean processSsimSupplementaryDataResults(ResultMessage resultMessage) {
+        return processRule(SsimSupplementaryDataRule.PREPARE_SSIM_SUPPLEMENTARY_DATA_TASK, resultMessage, internalRuleResultProcessor);
     }
 
     private boolean processResultFromNetexEntur(ResultMessage resultMessage) {

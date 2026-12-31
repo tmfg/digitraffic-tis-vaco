@@ -187,6 +187,13 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
 
     private Function<DownloadResponse, DownloadResponse> reportResult(Entry entry, Task task) {
         return downloadResponse -> {
+            if (downloadResponse.result().equals(DownloadResponse.Result.FAILED_DOWNLOAD)) {
+                if (downloadResponse.body().isEmpty()) {
+                    throw new RuleExecutionException("Failed to download entry " + entry.publicId());
+                }
+                // body exists, so a package is still created, but the task must not end up successful
+                taskService.markStatus(entry, task, Status.FAILED);
+            }
             if (downloadResponse.result().equals(DownloadResponse.Result.NOT_MODIFIED)) {
                 Optional<Finding> finding = createFinding(entry, task, downloadResponse.result());
                 finding.ifPresent(findingService::reportFinding);
@@ -200,7 +207,7 @@ public class DownloadRule implements Rule<Entry, ResultMessage> {
         return Optional.of(ImmutableFinding.builder()
             .publicId(entry.publicId())
             .taskId(task.id())
-            .source("prepare.download")
+            .source(PREPARE_DOWNLOAD_TASK)
             .source(task.name())
             .message(String.valueOf(result))
             .severity(FindingSeverity.ERROR)

@@ -13,6 +13,7 @@ import fi.digitraffic.tis.vaco.notifications.NotificationsService;
 import fi.digitraffic.tis.vaco.process.TaskService;
 import fi.digitraffic.tis.vaco.queuehandler.model.Entry;
 import fi.digitraffic.tis.vaco.rules.internal.DownloadRule;
+import fi.digitraffic.tis.vaco.rules.internal.SsimSupplementaryDataRule;
 import fi.digitraffic.tis.vaco.rules.internal.StopsAndQuaysRule;
 import fi.digitraffic.tis.vaco.ruleset.RulesetService;
 import fi.digitraffic.tis.vaco.validation.RulesetSubmissionService;
@@ -63,6 +64,8 @@ class DelegationJobQueueSqsListenerTests extends SpringBootIntegrationTestBase {
     private StopsAndQuaysRule stopsAndQuaysRule;
     @Mock
     private RulesetSubmissionService rulesetSubmissionService;
+    @Mock
+    private SsimSupplementaryDataRule ssimSupplementaryDataRule;
 
     @BeforeEach
     void setUp() {
@@ -74,7 +77,8 @@ class DelegationJobQueueSqsListenerTests extends SpringBootIntegrationTestBase {
             stopsAndQuaysRule,
             entryService,
             rulesetSubmissionService,
-            notificationsService);
+            notificationsService,
+            ssimSupplementaryDataRule);
         entry = createQueueEntryForTesting();
         jobMessage = ImmutableDelegationJobMessage.builder()
             .entry(entry)

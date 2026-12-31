@@ -23,7 +23,8 @@ public record VacoProperties(@DefaultValue("local") String environment,
                              @NestedConfigurationProperty MsGraph msGraph,
                              @NestedConfigurationProperty EncryptionKeys encryptionKeys,
                              @NestedConfigurationProperty StopsAndQuays stopsAndQuays,
-                             @NestedConfigurationProperty FinaviaApi finavia) {
+                             @NestedConfigurationProperty FinaviaApi finavia,
+                             @NestedConfigurationProperty PetiReadApi petiReadApi) {
     @Override
     public String temporaryDirectory() {
         return temporaryDirectory != null ? temporaryDirectory : System.getProperty("java.io.tmpdir");
