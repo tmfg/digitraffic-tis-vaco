@@ -199,7 +199,7 @@ class ExportsServiceTests extends SpringBootIntegrationTestBase {
 
             // Our company must appear with codespace-based ID
             Authority_VersionStructure authority =
-                (Authority_VersionStructure) getOrganisation(organisations, "TST:Authority:TST");
+                (Authority_VersionStructure) getOrganisation(organisations, "tst:Authority:tst");
             assertThat(authority.getCompanyNumber(), equalTo(testBusinessId));
             assertThat(authority.getName().getValue(), equalTo("Test Authority TST"));
             assertThat(authority.getVersion(), equalTo("1"));
@@ -226,7 +226,7 @@ class ExportsServiceTests extends SpringBootIntegrationTestBase {
             List<Organisation_VersionStructure> organisations = extractOrganisations(structure);
 
             Authority_VersionStructure authority =
-                (Authority_VersionStructure) getOrganisation(organisations, "NWA:Authority:NWA");
+                (Authority_VersionStructure) getOrganisation(organisations, "nwa:Authority:nwa");
             assertThat(authority.getCompanyNumber(), equalTo(testBusinessId));
             assertThat(authority.getContactDetails(), equalTo(null));
         } finally {
