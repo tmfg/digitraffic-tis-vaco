@@ -88,6 +88,28 @@ class CompanyRepositoryIntegrationTests extends SpringBootIntegrationTestBase {
     }
 
     @Test
+    void editCompanyNormalizesCodespaces() {
+        Company company = companyHierarchyService.createCompany(ImmutableCompany.of("112233-8", "Kompany Ky", true)).orElseThrow();
+
+        Company edited = companyHierarchyService.editCompany(company.businessId(),
+            ImmutableCompany.copyOf(company).withCodespaces(List.of(" FLI", "fli", "", "Sit ")));
+
+        assertThat(edited.codespaces(), equalTo(List.of("fli", "sit")));
+        assertThat(companyRepository.findByBusinessId(company.businessId()).orElseThrow().codespaces(),
+            equalTo(List.of("fli", "sit")));
+    }
+
+    @Test
+    void editCompanyDropsBlankCodespaces() {
+        Company company = companyHierarchyService.createCompany(ImmutableCompany.of("112233-9", "Kompany Ky", true)).orElseThrow();
+
+        Company edited = companyHierarchyService.editCompany(company.businessId(),
+            ImmutableCompany.copyOf(company).withCodespaces(List.of("")));
+
+        assertThat(edited.codespaces(), equalTo(List.of()));
+    }
+
+    @Test
     void deleteWithLinkedDataRemovesEveryKindOfLinkedRow() {
         CompanyRecord company = createCompany("Deleted");
         CompanyRecord other = createCompany("Other");

@@ -6,6 +6,7 @@ import fi.digitraffic.tis.utilities.Streams;
 import fi.digitraffic.tis.vaco.company.dto.CompanyDeletionResult;
 import fi.digitraffic.tis.vaco.company.model.Company;
 import fi.digitraffic.tis.vaco.company.model.Hierarchy;
+import fi.digitraffic.tis.vaco.company.model.ImmutableCompany;
 import fi.digitraffic.tis.vaco.company.model.Partnership;
 import fi.digitraffic.tis.vaco.company.model.PartnershipType;
 import fi.digitraffic.tis.vaco.company.service.model.LightweightHierarchy;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -106,7 +108,21 @@ public class CompanyHierarchyService {
     }
 
     public Company editCompany(String businessId, Company company) {
-        return recordMapper.toCompany(companyRepository.update(businessId, company));
+        Company normalized = ImmutableCompany.copyOf(company)
+            .withCodespaces(normalizeCodespaces(company.codespaces()));
+        return recordMapper.toCompany(companyRepository.update(businessId, normalized));
+    }
+
+    /**
+     * Trims each codespace, converts it to lowercase, drops blank values and drops duplicates. The first position of
+     * each value stays. Uttu compares codespaces with provider codes, which are always lowercase.
+     */
+    private static List<String> normalizeCodespaces(List<String> codespaces) {
+        return codespaces.stream()
+            .map(codespace -> codespace.trim().toLowerCase(Locale.ROOT))
+            .filter(codespace -> !codespace.isEmpty())
+            .distinct()
+            .toList();
     }
 
     public Optional<Company> findByBusinessId(String businessId) {
