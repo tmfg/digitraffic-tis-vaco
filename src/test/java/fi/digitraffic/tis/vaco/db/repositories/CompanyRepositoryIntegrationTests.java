@@ -89,7 +89,7 @@ class CompanyRepositoryIntegrationTests extends SpringBootIntegrationTestBase {
 
     @Test
     void editCompanyNormalizesCodespaces() {
-        Company company = companyHierarchyService.createCompany(ImmutableCompany.of("112233-8", "Kompany Ky", true)).get();
+        Company company = companyHierarchyService.createCompany(ImmutableCompany.of("112233-8", "Kompany Ky", true)).orElseThrow();
 
         Company edited = companyHierarchyService.editCompany(company.businessId(),
             ImmutableCompany.copyOf(company).withCodespaces(List.of(" FLI", "fli", "", "Sit ")));
@@ -101,7 +101,7 @@ class CompanyRepositoryIntegrationTests extends SpringBootIntegrationTestBase {
 
     @Test
     void editCompanyDropsBlankCodespaces() {
-        Company company = companyHierarchyService.createCompany(ImmutableCompany.of("112233-9", "Kompany Ky", true)).get();
+        Company company = companyHierarchyService.createCompany(ImmutableCompany.of("112233-9", "Kompany Ky", true)).orElseThrow();
 
         Company edited = companyHierarchyService.editCompany(company.businessId(),
             ImmutableCompany.copyOf(company).withCodespaces(List.of("")));
